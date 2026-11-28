@@ -1,3 +1,10 @@
+## 2026-11-28 — Inspector launch recovery
+
+- The Modrinth selected-instance inspector now uses the real awaited `launch_instance` command without delegating through a fire-and-forget click on the main Play button.
+- Bedrock mode is rejected before changing the active Java instance.
+- Launch failures restore the main Play controls and keep the original backend error visible even if a refresh also fails.
+- Added regression coverage for the direct launch path, Java/Bedrock guard, and recovery behavior.
+
 ## 2026-11-27 — Modrinth inspector launch completion
 
 - The selected-instance inspector now awaits the real Java launch command instead of firing the main Play button and clearing busy state early.

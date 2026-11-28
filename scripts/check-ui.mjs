@@ -1754,12 +1754,16 @@ check(html.includes('id="modrinth-instance-inspector"')
     && html.includes('id="modrinth-inspector-more"'),
   'Modrinth must expose a functional selected-instance inspector with quick actions');
 check(js.includes('function renderModrinthInspector()')
-    && js.includes('await setActive(inst.id); playBtn.click();')
+    && js.includes('await setActive(inst.id);')
+    && js.includes("invoke('launch_instance', { id: inst.id });")
+    && js.includes("if (editionSel.value === 'bedrock')")
+    && js.includes('Do not hide the original backend error behind a refresh failure.')
     && js.includes("invoke('open_instance_folder'")
     && js.includes('beginRenameInstance(inst, card)')
     && js.includes('toggleMenu(card, inst)')
-    && js.includes('renderModrinthInspector();'),
-  'Selected-instance inspector must reuse real launcher actions instead of decorative placeholders');
+    && js.includes('renderModrinthInspector();')
+    && !js.includes('await setActive(inst.id); playBtn.click();'),
+  'Selected-instance inspector must reuse real launcher actions and restore the main play controls after launch errors');
 check(css.includes('.modrinth-instance-inspector')
     && css.includes('.modrinth-inspector-actions')
     && css.includes('max-width: calc(100vw - 120px)'),

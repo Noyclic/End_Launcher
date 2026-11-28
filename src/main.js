@@ -2427,17 +2427,34 @@ function renderModrinthInspector() {
   );
   if (!isBusy) help.textContent = 'Быстрые действия применяются к выбранной сборке; полный набор команд доступен в меню «⋯».';
   play.onclick = () => runModrinthInspectorAction('Запускаем сборку…', async () => {
+    if (editionSel.value === 'bedrock') {
+      throw new Error('Выбранная сборка доступна только в Java Edition.');
+    }
     await setActive(inst.id);
-    if (editionSel.value === 'bedrock') throw new Error('Выбранная сборка доступна только в Java Edition.');
     analyzeBtn.style.display = 'none';
     playBtn.disabled = true;
     playBtn.textContent = 'УСТАНОВКА…';
-    await invoke('launch_instance', { id: inst.id });
-    runningInstanceId = String(inst.id);
-    gameRunning = true;
-    startPrismPlaySession(inst);
-    await refreshPlay();
-    playStatus.textContent = 'Игра запущена…';
+    try {
+      await invoke('launch_instance', { id: inst.id });
+      runningInstanceId = String(inst.id);
+      gameRunning = true;
+      startPrismPlaySession(inst);
+      await refreshPlay();
+      playStatus.textContent = 'Игра запущена…';
+    } catch (error) {
+      // Restore the main play controls even when the inspector launch fails.
+      // Do not hide the original backend error behind a refresh failure.
+      gameRunning = false;
+      runningInstanceId = null;
+      playStatus.textContent = String(error?.message || error || 'Не удалось запустить сборку.');
+      try {
+        await refreshPlay();
+      } catch {
+        playBtn.disabled = false;
+        playBtn.textContent = 'Запустить';
+      }
+      throw error;
+    }
   });
   mods.onclick = () => runModrinthInspectorAction('Открываем моды…', async () => { await setActive(inst.id); refreshInstalled(); goPage('mods'); });
   folder.onclick = () => runModrinthInspectorAction('Открываем папку…', async () => { await invoke('open_instance_folder', { id: inst.id }); });

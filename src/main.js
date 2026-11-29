@@ -3463,12 +3463,22 @@ $('ni-create').addEventListener('click', async () => {
   }
 
   const operation = { request: createInstanceOpenRequest, cancelled: false };
+  const attemptVersion = $('ni-version').value;
+  const attemptLoader = $('ni-loader').value;
+  const attemptLoaderVersion = selectedLoaderVersion || null;
+  const canReusePreparedLoader = Boolean(
+    lastCreateAttempt?.loaderPrepared
+      && lastCreateAttempt.name === name
+      && lastCreateAttempt.version === attemptVersion
+      && lastCreateAttempt.loader === attemptLoader
+      && lastCreateAttempt.loaderVersion === attemptLoaderVersion
+  );
   rememberCreateAttempt({
     name,
-    version: $('ni-version').value,
-    loader: $('ni-loader').value,
-    loaderVersion: selectedLoaderVersion || null,
-    loaderPrepared: Boolean(lastCreateAttempt?.loaderPrepared),
+    version: attemptVersion,
+    loader: attemptLoader,
+    loaderVersion: attemptLoaderVersion,
+    loaderPrepared: canReusePreparedLoader,
   });
   createInstanceOperation = operation;
   const setCreateProgress = (message, ratio = null) => {

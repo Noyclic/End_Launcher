@@ -3468,7 +3468,7 @@ $('ni-create').addEventListener('click', async () => {
     version: $('ni-version').value,
     loader: $('ni-loader').value,
     loaderVersion: selectedLoaderVersion || null,
-    loaderPrepared: false,
+    loaderPrepared: Boolean(lastCreateAttempt?.loaderPrepared),
   });
   createInstanceOperation = operation;
   const setCreateProgress = (message, ratio = null) => {

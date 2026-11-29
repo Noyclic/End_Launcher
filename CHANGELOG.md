@@ -1,3 +1,9 @@
+## 2026-11-29 — Create retry reuses prepared loaders
+
+- A failed `create_instance` save can now be retried without reinstalling a loader that already finished successfully in the same dialog.
+- The prepared-loader flag is kept only in the in-memory retry snapshot; closing/reopening the dialog still starts from a safe fresh preparation.
+- Added regression coverage for the retry phase state and the explicit reuse message.
+
 ## 2026-11-28 — Inspector launch recovery
 
 - The Modrinth selected-instance inspector now uses the real awaited `launch_instance` command without delegating through a fire-and-forget click on the main Play button.

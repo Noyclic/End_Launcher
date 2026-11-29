@@ -3173,7 +3173,10 @@ function syncCreateRetry() {
 }
 
 function rememberCreateAttempt(attempt) {
-  lastCreateAttempt = attempt ? { ...attempt } : null;
+  lastCreateAttempt = attempt ? {
+    ...attempt,
+    loaderPrepared: Boolean(attempt.loaderPrepared),
+  } : null;
   syncCreateRetry();
 }
 
@@ -3404,6 +3407,7 @@ $('ni-retry')?.addEventListener('click', () => {
   $('ni-version').value = attempt.version;
   $('ni-loader').value = attempt.loader;
   selectedLoaderVersion = attempt.loaderVersion;
+  if (attempt.loaderPrepared) $('ni-msg').textContent = 'Загрузчик уже подготовлен; повторяем сохранение экземпляра…';
   if (typeof renderPrismLoaderVersions === 'function') renderPrismLoaderVersions();
   $('ni-msg').textContent = 'Повторяем последнюю попытку…';
   $('ni-retry').hidden = true;
@@ -3459,7 +3463,13 @@ $('ni-create').addEventListener('click', async () => {
   }
 
   const operation = { request: createInstanceOpenRequest, cancelled: false };
-  rememberCreateAttempt({ name, version: $('ni-version').value, loader: $('ni-loader').value, loaderVersion: selectedLoaderVersion || null });
+  rememberCreateAttempt({
+    name,
+    version: $('ni-version').value,
+    loader: $('ni-loader').value,
+    loaderVersion: selectedLoaderVersion || null,
+    loaderPrepared: false,
+  });
   createInstanceOperation = operation;
   const setCreateProgress = (message, ratio = null) => {
     if (operation.cancelled) return;
@@ -3472,7 +3482,7 @@ $('ni-create').addEventListener('click', async () => {
   const loader = $('ni-loader').value;
   const loaderVersion = selectedLoaderVersion || null;
   const loaderPreparationRequired = loader !== 'vanilla';
-  let loaderPrepared = !loaderPreparationRequired;
+  let loaderPrepared = Boolean(lastCreateAttempt?.loaderPrepared) || !loaderPreparationRequired;
   let created = null;
 
   btn.disabled = true;
@@ -3485,7 +3495,7 @@ $('ni-create').addEventListener('click', async () => {
     assertCreateInstanceOperation(operation);
     // Prepare the loader first. If its installer fails, no instance is written,
     // so pressing Retry cannot create duplicate profiles.
-    if (loaderPreparationRequired) {
+    if (loaderPreparationRequired && !loaderPrepared) {
       if (loader === 'fabric') {
         await invoke('install_fabric', { gameVersion: version, loaderVersion });
       } else if (loader === 'quilt') {
@@ -3498,6 +3508,7 @@ $('ni-create').addEventListener('click', async () => {
         });
       }
       loaderPrepared = true;
+      if (lastCreateAttempt) lastCreateAttempt.loaderPrepared = true;
       assertCreateInstanceOperation(operation);
     }
 

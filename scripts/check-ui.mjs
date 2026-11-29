@@ -166,10 +166,12 @@ check(/id="ni-retry"[^>]*hidden/.test(html)
 check(js.includes('loaderPrepared: Boolean(attempt.loaderPrepared)')
     && js.includes('loaderPrepared: false')
     && js.includes('lastCreateAttempt?.loaderPrepared')
+    && js.includes('canReusePreparedLoader')
+    && js.includes('lastCreateAttempt.name === name')
     && js.includes('if (lastCreateAttempt) lastCreateAttempt.loaderPrepared = true')
     && js.includes('loaderPreparationRequired && !loaderPrepared')
     && js.includes('Загрузчик уже подготовлен; повторяем сохранение экземпляра…'),
-  'Create retries must reuse a successfully prepared loader instead of reinstalling it');
+  'Create retries must reuse a successfully prepared loader only when the form still matches the failed attempt');
 check(/id="ni-progress" class="create-instance-progress" hidden/.test(html)
     && /id="ni-progress-bar"/.test(html)
     && /id="ni-progress-percent"/.test(html),

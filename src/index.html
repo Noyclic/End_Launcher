@@ -810,7 +810,7 @@
 
 
     <div id="account-modal" class="account-modal" aria-hidden="true">
-      <div class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+      <div class="account-dialog" role="dialog" aria-modal="true" aria-labelledby="account-modal-title" aria-busy="false">
         <div class="account-dialog-head">
           <div><h2 id="account-modal-title">АККАУНТ</h2><p class="mono small dim">Выберите способ входа или продолжите офлайн.</p></div>
           <button id="account-modal-close" class="ghost" aria-label="Закрыть">✕</button>
@@ -823,7 +823,7 @@
           <div class="account-provider-card">
           <div class="account-provider-title"><span class="account-provider-icon">MS</span><div><h3>Microsoft</h3><p class="dim small">Официальная учётная запись Minecraft</p></div></div>
           <h2 class="mono dim">АККАУНТЫ</h2>
-          <p class="mono small" id="acc-msg">Выбор способа запуска перенесён на главное меню. Входы Microsoft и Ely.by можно настроить здесь.</p>
+          <p class="mono small" id="acc-msg" aria-live="polite">Выбор способа запуска перенесён на главное меню. Входы Microsoft и Ely.by можно настроить здесь.</p>
 
           <h2 class="mono dim">ELY.BY</h2>
           <p class="mono small" id="ely-status"></p>

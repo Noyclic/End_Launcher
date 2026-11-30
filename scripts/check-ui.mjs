@@ -1624,6 +1624,19 @@ check(css.includes('.library-search-clear')
   'Modrinth search chrome must remain contained and full-width on narrow screens');
 
 
+check(html.includes('aria-busy="false"') && html.includes('id="acc-msg" aria-live="polite"'), 'Account dialog must expose busy and live status semantics');
+check(js.includes('let accountsRequestId = 0;')
+    && js.includes('const ACCOUNT_CONTROL_IDS = [')
+    && js.includes('function syncAccountOperationState()')
+    && js.includes('function runAccountMutation(kind, task, successMessage, close = false)')
+    && js.includes('if (requestId !== accountsRequestId || accountOperation?.cancelled) return accounts;'),
+  'Account lifecycle must serialize provider mutations, disable competing controls, and ignore stale refresh responses');
+check(js.includes("finishAccountOperation(op)")
+    && js.includes("runAccountMutation(\n  'ely-logout'")
+    && js.includes("runAccountMutation(\n  'ms-logout'")
+    && js.includes("await invoke('ms_login_finish'"),
+  'Microsoft and Ely login/logout flows must share recovery and cleanup paths without exposing secrets');
+
 const accountLifecycle = [
   ['offline selector exists', true],
   ['saved Microsoft switch exists', true],

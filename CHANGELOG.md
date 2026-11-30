@@ -1,3 +1,10 @@
+## 2026-11-30 — Account session lifecycle hardening
+
+- Serialized Microsoft, Ely.by and offline account mutations so login, logout, provider switching and client-ID persistence cannot race each other.
+- Added a shared account busy state with disabled competing controls, live status updates and stale-safe account refreshes.
+- Preserved cancellation semantics for Microsoft device-code login and cleared Ely.by passwords after every outcome without exposing secrets.
+- Added source regression coverage for the account lifecycle and dialog accessibility state.
+
 ## 2026-11-29 — Create retry reuses prepared loaders
 
 - A failed `create_instance` save can now be retried without reinstalling a loader that already finished successfully in the same dialog.

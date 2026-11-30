@@ -450,10 +450,11 @@ $('account-use-ely').addEventListener('click', () => setActiveAccount('ely'));
 // ── Ely.by ──
 $('ely-login-btn').addEventListener('click', async () => {
   const msg = $('acc-msg');
-  const btn = $('ely-login-btn');
   const op = beginAccountOperation('ely');
-  btn.disabled = true;
-  btn.setAttribute('aria-busy', 'true');
+  if (!op) {
+    setAccountMessage('Сначала заверши или отмени текущую операцию входа.');
+    return;
+  }
   try {
     // -> Rust: auth.rs :: ely_login(login, password, totp) -> {needs_2fa, account}
     const r = await invoke('ely_login', {
@@ -461,58 +462,48 @@ $('ely-login-btn').addEventListener('click', async () => {
       password: $('ely-pass').value,
       totp: $('ely-totp').value.trim() || null,
     });
+    $('ely-pass').value = '';
     if (r.needs_2fa) {
       $('ely-totp').style.display = '';
       msg.textContent = 'Включена двухфакторная защита — введите код и нажмите «Войти» ещё раз';
-    } else {
-      $('ely-pass').value = '';
-      $('ely-totp').value = '';
-      $('ely-totp').style.display = 'none';
-      msg.textContent = '✓ Вход в Ely.by выполнен';
-      if (isCurrentAccountOperation(op)) await refreshAccounts();
+      finishAccountOperation(op);
+      return;
     }
+    $('ely-totp').value = '';
+    $('ely-totp').style.display = 'none';
+    await refreshAccounts();
+    if (isCurrentAccountOperation(op)) msg.textContent = '✓ Вход в Ely.by выполнен';
   } catch (e) {
     if (isCurrentAccountOperation(op)) msg.textContent = String(e);
   } finally {
     $('ely-pass').value = '';
-    if (isCurrentAccountOperation(op)) {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-      accountOperation = null;
-    }
+    finishAccountOperation(op);
   }
 });
-$('ely-logout').addEventListener('click', async () => {
-  await invoke('ely_logout');
-  $('acc-msg').textContent = '';
-  await refreshAccounts();
-});
+$('ely-logout').addEventListener('click', () => runAccountMutation(
+  'ely-logout',
+  () => invoke('ely_logout'),
+  '✓ Выход из Ely.by выполнен',
+));
 
 // ── Microsoft ──
-$('ms-save-id').addEventListener('click', async () => {
-  const out = $('ms-code');
-  try {
-    await invoke('set_ms_client_id', { id: $('ms-client-id').value });
-    out.textContent = '✓ Client ID сохранён';
-  } catch (e) {
-    out.textContent = String(e);
-  }
-});
+$('ms-save-id').addEventListener('click', () => runAccountMutation(
+  'ms-client-id',
+  () => invoke('set_ms_client_id', { id: $('ms-client-id').value.trim() }),
+  '✓ Client ID сохранён',
+).then((ok) => { if (ok) $('ms-code').textContent = '✓ Client ID сохранён'; }));
+
 $('ms-login').addEventListener('click', async () => {
-  if (accountOperation) {
-    setAccountMessage('Сначала заверши или отмени текущую операцию входа', 'ms-code');
+  const out = $('ms-code');
+  const op = beginAccountOperation('microsoft');
+  if (!op) {
+    setAccountMessage('Сначала заверши или отмени текущую операцию входа.', 'ms-code');
     return;
   }
-  const out = $('ms-code');
-  const btn = $('ms-login');
-  const cancel = $('ms-cancel');
-  const op = beginAccountOperation('microsoft');
-  btn.disabled = true;
-  btn.setAttribute('aria-busy', 'true');
-  cancel.hidden = false;
   try {
     // -> Rust: auth.rs :: ms_login_start() — получить код для ввода на странице Microsoft
     const dc = await invoke('ms_login_start');
+    if (!isCurrentAccountOperation(op)) return;
     out.textContent = `Откройте ${dc.verification_uri} и введите код: ${dc.user_code}`;
     navigator.clipboard?.writeText(dc.user_code).catch(() => {});
     invoke('open_url', { url: dc.verification_uri }).catch(() => {});
@@ -523,25 +514,20 @@ $('ms-login').addEventListener('click', async () => {
       expiresIn: dc.expires_in,
     });
     if (!isCurrentAccountOperation(op)) return;
-    out.textContent = '✓ Вход выполнен';
     await refreshAccounts();
+    if (isCurrentAccountOperation(op)) out.textContent = '✓ Вход выполнен';
   } catch (e) {
     if (isCurrentAccountOperation(op)) out.textContent = String(e);
   } finally {
-    if (isCurrentAccountOperation(op)) {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
-      cancel.hidden = true;
-      accountOperation = null;
-    }
+    finishAccountOperation(op);
   }
 });
 $('ms-cancel').addEventListener('click', () => cancelAccountOperation());
-$('ms-logout').addEventListener('click', async () => {
-  await invoke('ms_logout');
-  $('ms-code').textContent = '';
-  await refreshAccounts();
-});
+$('ms-logout').addEventListener('click', () => runAccountMutation(
+  'ms-logout',
+  () => invoke('ms_logout'),
+  '✓ Выход из Microsoft выполнен',
+));
 
 // ─────────────── СБОРКИ (instances) ───────────────
 const LOADER_NAME = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', forge: 'Forge', neoforge: 'NeoForge' };

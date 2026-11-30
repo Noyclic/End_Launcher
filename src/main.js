@@ -319,41 +319,101 @@ function currentName() {
   return settings.username;
 }
 let accountOperation = null;
+let accountsRequestId = 0;
+const ACCOUNT_CONTROL_IDS = [
+  'account-offline-btn',
+  'account-use-microsoft',
+  'account-use-ely',
+  'ely-login-btn',
+  'ely-logout',
+  'ms-login',
+  'ms-cancel',
+  'ms-logout',
+  'ms-save-id',
+];
 function setAccountMessage(text, target = 'acc-msg') {
   const el = $(target);
   if (el) el.textContent = text || '';
 }
+function syncAccountOperationState() {
+  const dialog = document.querySelector('#account-modal [role="dialog"]');
+  const busy = Boolean(accountOperation);
+  dialog?.setAttribute('aria-busy', String(busy));
+  ACCOUNT_CONTROL_IDS.forEach((id) => {
+    const button = $(id);
+    if (!button) return;
+    button.dataset.accountBusy = busy ? 'true' : 'false';
+    if (busy && id !== 'ms-cancel') button.disabled = true;
+    if (!busy) button.disabled = false;
+  });
+  $('ms-cancel')?.toggleAttribute('hidden', !(busy && accountOperation?.kind === 'microsoft'));
+}
 function beginAccountOperation(kind) {
-  const op = { kind, id: Symbol(kind), cancelled: false };
+  if (accountOperation) return null;
+  const op = { kind, id: Symbol(kind), cancelled: false, request: ++accountsRequestId };
   accountOperation = op;
+  syncAccountOperationState();
   return op;
 }
 function isCurrentAccountOperation(op) {
   return accountOperation === op && !op.cancelled;
 }
+function finishAccountOperation(op) {
+  if (accountOperation !== op) return;
+  accountOperation = null;
+  syncAccountOperationState();
+}
 function cancelAccountOperation(message = 'Операция входа отменена') {
   if (!accountOperation) return false;
-  accountOperation.cancelled = true;
-  accountOperation = null;
+  const op = accountOperation;
+  op.cancelled = true;
   setAccountMessage(message, 'ms-code');
-  $('ms-login')?.removeAttribute('aria-busy');
-  $('ms-login')?.removeAttribute('disabled');
-  $('ms-cancel')?.setAttribute('hidden', '');
+  finishAccountOperation(op);
   return true;
 }
-async function setActiveAccount(kind, close = true) {
-  const btn = kind === 'microsoft' ? $('account-use-microsoft') : kind === 'ely' ? $('account-use-ely') : $('account-offline-btn');
-  if (btn) btn.disabled = true;
+async function refreshAccounts() {
+  const requestId = ++accountsRequestId;
   try {
-    await invoke('set_active_account', { kind });
-    setAccountMessage(kind === 'offline' ? '✓ Офлайн-режим выбран' : `✓ ${KIND_LABEL[kind]} выбран`);
-    await refreshAccounts();
-    if (close) closeAccountModal();
+    const next = await invoke('get_accounts');
+    if (requestId !== accountsRequestId || accountOperation?.cancelled) return accounts;
+    accounts = next && typeof next === 'object' ? next : accounts;
+    showAccount();
+    return accounts;
   } catch (error) {
-    setAccountMessage(String(error));
-  } finally {
-    if (btn) btn.disabled = false;
+    if (!accountOperation || !accountOperation.cancelled) {
+      setAccountMessage('Не удалось обновить список аккаунтов. Проверь подключение и повтори попытку.');
+    }
+    throw error;
   }
+}
+async function runAccountMutation(kind, task, successMessage, close = false) {
+  const op = beginAccountOperation(kind);
+  if (!op) {
+    setAccountMessage('Сначала заверши или отмени текущую операцию входа.', 'acc-msg');
+    return false;
+  }
+  try {
+    await task(op);
+    if (!isCurrentAccountOperation(op)) return false;
+    await refreshAccounts();
+    if (!isCurrentAccountOperation(op)) return false;
+    setAccountMessage(successMessage);
+    if (close) closeAccountModal();
+    return true;
+  } catch (error) {
+    if (isCurrentAccountOperation(op)) setAccountMessage(String(error));
+    return false;
+  } finally {
+    finishAccountOperation(op);
+  }
+}
+async function setActiveAccount(kind, close = true) {
+  return runAccountMutation(
+    `select-${kind}`,
+    () => invoke('set_active_account', { kind }),
+    kind === 'offline' ? '✓ Офлайн-режим выбран' : `✓ ${KIND_LABEL[kind]} выбран`,
+    close,
+  );
 }
 function showAccount() {
   const name = currentName();

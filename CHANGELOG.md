@@ -1,3 +1,9 @@
+## 2026-12-01 — Account refresh lifecycle regression fix
+
+- Removed a later duplicate `refreshAccounts()` definition that bypassed the stale-request guard and could overwrite a newer provider selection with an older `get_accounts` response.
+- Kept initial account hydration on the same guarded refresh path used by Microsoft, Ely.by, Offline switching, logout, and retry flows.
+- Added a regression check that prevents the stale-unsafe implementation from returning.
+
 ## 2026-11-30 — Account session lifecycle hardening
 
 - Serialized Microsoft, Ely.by and offline account mutations so login, logout, provider switching and client-ID persistence cannot race each other.

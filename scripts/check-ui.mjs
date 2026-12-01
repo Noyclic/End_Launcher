@@ -1631,6 +1631,10 @@ check(js.includes('let accountsRequestId = 0;')
     && js.includes('function runAccountMutation(kind, task, successMessage, close = false)')
     && js.includes('if (requestId !== accountsRequestId || accountOperation?.cancelled) return accounts;'),
   'Account lifecycle must serialize provider mutations, disable competing controls, and ignore stale refresh responses');
+check((js.match(/async function refreshAccounts\(\)/g) || []).length === 1
+    && js.includes('Initial account hydration uses the stale-safe refreshAccounts() defined above.')
+    && !js.includes('accounts = await invoke(\'get_accounts\');\n  showAccount();\n}'), 
+  'Account refresh must have one stale-safe implementation; a later shadowing definition must not bypass request guards');
 check(js.includes("finishAccountOperation(op)")
     && js.includes("runAccountMutation(\n  'ely-logout'")
     && js.includes("runAccountMutation(\n  'ms-logout'")

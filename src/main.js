@@ -434,12 +434,8 @@ function showAccount() {
   $('account-offline-btn').textContent = accounts.active === 'offline' ? '✓ Офлайн-режим выбран' : '👤 Играть офлайн';
   syncTlNick();
 }
-async function refreshAccounts() {
-  // -> Rust: auth.rs :: get_accounts() -> {active, microsoft, ely}
-  accounts = await invoke('get_accounts');
-  showAccount();
-}
-refreshAccounts();
+// Initial account hydration uses the stale-safe refreshAccounts() defined above.
+refreshAccounts().catch(() => {});
 invoke('get_ms_client_id').then((id) => { $('ms-client-id').value = id || ''; });
 
 // Выбор аккаунта открывается с кнопки пользователя; офлайн тоже выбирается здесь.

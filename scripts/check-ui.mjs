@@ -1640,6 +1640,11 @@ check(js.includes("finishAccountOperation(op)")
     && js.includes("runAccountMutation(\n  'ms-logout'")
     && js.includes("await invoke('ms_login_finish'"),
   'Microsoft and Ely login/logout flows must share recovery and cleanup paths without exposing secrets');
+check(js.includes("cancelAccountOperation('Операция входа отменена при закрытии окна.')")
+    && js.includes('accountsRequestId += 1;')
+    && js.includes('hadActiveOperation')
+    && js.includes('late error message'),
+  'Closing the account dialog must cancel active login work and invalidate late account refresh responses');
 
 const accountLifecycle = [
   ['offline selector exists', true],

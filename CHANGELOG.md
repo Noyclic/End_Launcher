@@ -1,3 +1,10 @@
+## 2026-12-02 — Account modal cancellation safety
+
+- Closing the account dialog now cancels an active Microsoft/Ely.by operation at the UI boundary and restores focus without leaving competing controls disabled.
+- Account request epochs are invalidated on cancellation, so late `get_accounts` or login responses cannot repaint a closed modal or restore an abandoned provider selection.
+- Refresh errors from a cancelled/closed account flow remain silent instead of surfacing stale failure text in a no-longer-valid dialog.
+- Added regression coverage for close-time cancellation and stale refresh invalidation.
+
 ## 2026-12-01 — Account refresh lifecycle regression fix
 
 - Removed a later duplicate `refreshAccounts()` definition that bypassed the stale-request guard and could overwrite a newer provider selection with an older `get_accounts` response.

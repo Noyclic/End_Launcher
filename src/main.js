@@ -367,6 +367,9 @@ function cancelAccountOperation(message = 'Операция входа отме�
   if (!accountOperation) return false;
   const op = accountOperation;
   op.cancelled = true;
+  // Advance the shared request epoch before cleanup. This makes both pending
+  // get_accounts refreshes and late login completions stale immediately.
+  accountsRequestId += 1;
   setAccountMessage(message, 'ms-code');
   finishAccountOperation(op);
   return true;
@@ -380,7 +383,9 @@ async function refreshAccounts() {
     showAccount();
     return accounts;
   } catch (error) {
-    if (!accountOperation || !accountOperation.cancelled) {
+    // A refresh cancelled by closing the modal is intentionally silent; the
+    // account dialog is no longer a valid surface for a late error message.
+    if (requestId === accountsRequestId && (!accountOperation || !accountOperation.cancelled)) {
       setAccountMessage('Не удалось обновить список аккаунтов. Проверь подключение и повтори попытку.');
     }
     throw error;
@@ -3655,6 +3660,13 @@ function openAccountModal() {
 }
 function closeAccountModal() {
   const modal = $('account-modal');
+  const hadActiveOperation = Boolean(accountOperation);
+  if (hadActiveOperation) {
+    cancelAccountOperation('Операция входа отменена при закрытии окна.');
+    // Invalidate any in-flight account refresh so a late response cannot repaint
+    // the just-closed modal or restore a provider that the user already abandoned.
+    accountsRequestId += 1;
+  }
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
   if (accountReturnFocus && typeof accountReturnFocus.focus === 'function') accountReturnFocus.focus();

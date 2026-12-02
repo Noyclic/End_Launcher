@@ -403,7 +403,7 @@ async function runAccountMutation(kind, task, successMessage, close = false) {
     await refreshAccounts();
     if (!isCurrentAccountOperation(op)) return false;
     setAccountMessage(successMessage);
-    if (close) closeAccountModal();
+    if (close) closeAccountModal({ cancelOperation: false });
     return true;
   } catch (error) {
     if (isCurrentAccountOperation(op)) setAccountMessage(String(error));
@@ -3658,10 +3658,10 @@ function openAccountModal() {
   modal.setAttribute('aria-hidden', 'false');
   $('account-modal-close')?.focus();
 }
-function closeAccountModal() {
+function closeAccountModal({ cancelOperation = true } = {}) {
   const modal = $('account-modal');
   const hadActiveOperation = Boolean(accountOperation);
-  if (hadActiveOperation) {
+  if (cancelOperation && hadActiveOperation) {
     cancelAccountOperation('Операция входа отменена при закрытии окна.');
     // Invalidate any in-flight account refresh so a late response cannot repaint
     // the just-closed modal or restore a provider that the user already abandoned.

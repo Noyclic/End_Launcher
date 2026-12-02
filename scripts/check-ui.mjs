@@ -1643,8 +1643,9 @@ check(js.includes("finishAccountOperation(op)")
 check(js.includes("cancelAccountOperation('Операция входа отменена при закрытии окна.')")
     && js.includes('accountsRequestId += 1;')
     && js.includes('hadActiveOperation')
+    && js.includes('closeAccountModal({ cancelOperation: false })')
     && js.includes('late error message'),
-  'Closing the account dialog must cancel active login work and invalidate late account refresh responses');
+  'Closing the account dialog must cancel active login work and invalidate late account refresh responses without cancelling a completed provider mutation');
 
 const accountLifecycle = [
   ['offline selector exists', true],

@@ -320,6 +320,7 @@ function currentName() {
 }
 let accountOperation = null;
 let accountsRequestId = 0;
+let accountRefreshState = 'idle';
 const ACCOUNT_CONTROL_IDS = [
   'account-offline-btn',
   'account-use-microsoft',
@@ -330,6 +331,7 @@ const ACCOUNT_CONTROL_IDS = [
   'ms-cancel',
   'ms-logout',
   'ms-save-id',
+  'account-refresh-btn',
 ];
 function setAccountMessage(text, target = 'acc-msg') {
   const el = $(target);
@@ -337,7 +339,7 @@ function setAccountMessage(text, target = 'acc-msg') {
 }
 function syncAccountOperationState() {
   const dialog = document.querySelector('#account-modal [role="dialog"]');
-  const busy = Boolean(accountOperation);
+  const busy = Boolean(accountOperation) || accountRefreshState === 'loading';
   dialog?.setAttribute('aria-busy', String(busy));
   ACCOUNT_CONTROL_IDS.forEach((id) => {
     const button = $(id);
@@ -346,7 +348,12 @@ function syncAccountOperationState() {
     if (busy && id !== 'ms-cancel') button.disabled = true;
     if (!busy) button.disabled = false;
   });
-  $('ms-cancel')?.toggleAttribute('hidden', !(busy && accountOperation?.kind === 'microsoft'));
+  const refresh = $('account-refresh-btn');
+  if (refresh) {
+    refresh.textContent = accountRefreshState === 'loading' ? 'Обновляем…' : '↻ Обновить аккаунты';
+    refresh.setAttribute('aria-busy', String(accountRefreshState === 'loading'));
+  }
+  $('ms-cancel')?.toggleAttribute('hidden', !(accountOperation && accountOperation.kind === 'microsoft'));
 }
 function beginAccountOperation(kind) {
   if (accountOperation) return null;
@@ -374,21 +381,34 @@ function cancelAccountOperation(message = 'Операция входа отме�
   finishAccountOperation(op);
   return true;
 }
-async function refreshAccounts() {
+async function refreshAccounts({ interactive = false } = {}) {
+  if (accountRefreshState === 'loading') return accounts;
   const requestId = ++accountsRequestId;
+  if (interactive) {
+    accountRefreshState = 'loading';
+    syncAccountOperationState();
+    setAccountMessage('Обновляем список аккаунтов…');
+  }
   try {
     const next = await invoke('get_accounts');
     if (requestId !== accountsRequestId || accountOperation?.cancelled) return accounts;
-    accounts = next && typeof next === 'object' ? next : accounts;
+    if (!next || typeof next !== 'object') throw new Error('Некорректный ответ списка аккаунтов');
+    accounts = next;
     showAccount();
+    if (interactive) setAccountMessage('✓ Список аккаунтов обновлён');
     return accounts;
   } catch (error) {
     // A refresh cancelled by closing the modal is intentionally silent; the
     // account dialog is no longer a valid surface for a late error message.
-    if (requestId === accountsRequestId && (!accountOperation || !accountOperation.cancelled)) {
-      setAccountMessage('Не удалось обновить список аккаунтов. Проверь подключение и повтори попытку.');
+    if (interactive && requestId === accountsRequestId && (!accountOperation || !accountOperation.cancelled)) {
+      setAccountMessage('Не удалось обновить список аккаунтов. Проверь подключение и повтори попытку. Нажми «Обновить аккаунты» ещё раз.');
     }
     throw error;
+  } finally {
+    if (interactive) {
+      accountRefreshState = 'idle';
+      syncAccountOperationState();
+    }
   }
 }
 async function runAccountMutation(kind, task, successMessage, close = false) {
@@ -447,6 +467,10 @@ invoke('get_ms_client_id').then((id) => { $('ms-client-id').value = id || ''; })
 $('account-offline-btn').addEventListener('click', () => setActiveAccount('offline'));
 $('account-use-microsoft').addEventListener('click', () => setActiveAccount('microsoft'));
 $('account-use-ely').addEventListener('click', () => setActiveAccount('ely'));
+$('account-refresh-btn').addEventListener('click', () => {
+  if (accountOperation || accountRefreshState === 'loading') return;
+  void refreshAccounts({ interactive: true }).catch(() => {});
+});
 
 // ── Ely.by ──
 $('ely-login-btn').addEventListener('click', async () => {
@@ -3657,6 +3681,7 @@ function openAccountModal() {
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   $('account-modal-close')?.focus();
+  if (!accountOperation && accountRefreshState === 'idle') void refreshAccounts({ interactive: true }).catch(() => {});
 }
 function closeAccountModal({ cancelOperation = true } = {}) {
   const modal = $('account-modal');

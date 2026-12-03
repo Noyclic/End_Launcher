@@ -1,3 +1,11 @@
+
+### UI/QA pass — account refresh and recovery surface
+
+- Added an explicit in-app account refresh/retry control for Microsoft, Ely.by and Offline state.
+- Opening the account dialog refreshes the account snapshot without replacing the modal or exposing credentials.
+- Refresh now has loading, success, stale-response and failure states; failed refreshes keep the previous account data and provide a retry instruction.
+- The refresh control participates in the existing account busy-state and cannot race with login, logout or provider switching.
+- Added regression checks for the refresh action, accessibility state and retry guidance.
 ## 2026-12-02 — Account modal cancellation safety
 
 - Closing the account dialog now cancels an active Microsoft/Ely.by operation at the UI boundary and restores focus without leaving competing controls disabled.

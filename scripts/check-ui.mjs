@@ -1813,3 +1813,4 @@ assert(main.includes('account-refresh-btn'), 'account refresh control is wired')
 assert(main.includes('Обновляем список аккаунтов…'), 'account refresh exposes loading status');
 assert(main.includes('Нажми «Обновить аккаунты» ещё раз.'), 'account refresh exposes retry guidance');
 assert(main.includes('void refreshAccounts({ interactive: true })'), 'account modal and button use interactive account refresh');
+assert(main.includes("accountRefreshState === 'loading'"), 'closing account modal invalidates explicit refresh');

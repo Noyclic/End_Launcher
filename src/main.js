@@ -3692,6 +3692,11 @@ function closeAccountModal({ cancelOperation = true } = {}) {
     // the just-closed modal or restore a provider that the user already abandoned.
     accountsRequestId += 1;
   }
+  if (cancelOperation && accountRefreshState === 'loading') {
+    // The explicit refresh has no accountOperation object, so closing the modal
+    // must invalidate it separately before its promise settles.
+    accountsRequestId += 1;
+  }
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');
   if (accountReturnFocus && typeof accountReturnFocus.focus === 'function') accountReturnFocus.focus();

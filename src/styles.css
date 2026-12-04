@@ -7800,3 +7800,13 @@ html[data-ui="modrinth"] #library .inst-card .modrinth-card-select:checked + .in
 :root[data-ui='modrinth'] .modrinth-instance-inspector .modrinth-inspector-actions button:disabled {
   cursor: progress;
 }
+
+/* Active instance selection lifecycle */
+#library[aria-busy="true"] .instance-card,
+#library[aria-busy="true"] .modrinth-instance-row,
+#library[aria-busy="true"] .prism-instance-tile {
+  cursor: progress;
+  opacity: .72;
+  pointer-events: none;
+}
+#instance-select[aria-busy="true"] { cursor: progress; }

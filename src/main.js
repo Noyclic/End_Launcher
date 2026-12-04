@@ -749,6 +749,7 @@ function syncActiveSelectionState() {
 
 async function setActive(id) {
   if (!id || String(id) === String(activeId)) return true;
+  if (activeSelectionBusy) return false;
   const requestId = ++activeSelectionRequestId;
   const previousId = activeId;
   activeSelectionBusy = true;

@@ -1661,6 +1661,13 @@ const accountLifecycle = [
 for (const [name, ok] of accountLifecycle) assert(ok, name);
 
 
+check(js.includes('let activeSelectionRequestId = 0;')
+    && js.includes('let activeSelectionBusy = false;')
+    && js.includes('function syncActiveSelectionState()')
+    && js.includes('if (requestId !== activeSelectionRequestId) return false;')
+    && js.includes("showToast('Не удалось выбрать сборку: ' + String(error), false);"),
+  'Active instance selection must serialize backend writes, ignore stale responses, restore the previous selection on failure, and expose busy state');
+
 check(js.includes('let instancesLoadRequestId = 0;')
     && js.includes('const requestId = ++instancesLoadRequestId;')
     && js.includes('if (requestId !== instancesLoadRequestId) return;')

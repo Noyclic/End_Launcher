@@ -732,19 +732,60 @@ async function loadInstances() {
   }
 }
 
+let activeSelectionRequestId = 0;
+let activeSelectionBusy = false;
+
+function syncActiveSelectionState() {
+  const select = $('instance-select');
+  const library = $('library');
+  const busy = activeSelectionBusy;
+  select?.setAttribute('aria-busy', String(busy));
+  if (select) select.disabled = busy;
+  library?.setAttribute('aria-busy', String(busy));
+  document.querySelectorAll('.instance-card, .modrinth-instance-row, .prism-instance-tile').forEach((card) => {
+    card.dataset.selectionBusy = busy ? 'true' : 'false';
+  });
+}
+
 async function setActive(id) {
-  if (!id) return;
+  if (!id || String(id) === String(activeId)) return true;
+  const requestId = ++activeSelectionRequestId;
+  const previousId = activeId;
+  activeSelectionBusy = true;
   activeId = id;
-  // -> Rust: instances.rs :: set_active_instance(id) — моды и запуск работают с этой сборкой
-  await invoke('set_active_instance', { id }).catch(console.error);
+  syncActiveSelectionState();
   renderInstanceSelect();
   renderLibrary();
-  applyInstanceToMods();
-  updatePlayBtn();
-  showJavaStatus();
-  renderHomeStats();
-  ensureHomeModsLoaded();
-  if (currentUi === 'modrinth') void loadHomeModpacks();
+  try {
+    // -> Rust: instances.rs :: set_active_instance(id) — моды и запуск работают с этой сборкой
+    await invoke('set_active_instance', { id });
+    if (requestId !== activeSelectionRequestId) return false;
+    renderInstanceSelect();
+    renderLibrary();
+    applyInstanceToMods();
+    updatePlayBtn();
+    showJavaStatus();
+    renderHomeStats();
+    ensureHomeModsLoaded();
+    if (currentUi === 'modrinth') void loadHomeModpacks();
+    return true;
+  } catch (error) {
+    if (requestId !== activeSelectionRequestId) return false;
+    activeId = previousId;
+    renderInstanceSelect();
+    renderLibrary();
+    applyInstanceToMods();
+    updatePlayBtn();
+    showJavaStatus();
+    renderHomeStats();
+    showToast('Не удалось выбрать сборку: ' + String(error), false);
+    return false;
+  } finally {
+    if (requestId === activeSelectionRequestId) {
+      activeSelectionBusy = false;
+      syncActiveSelectionState();
+    }
+  }
 }
 $('instance-select').addEventListener('change', (e) => setActive(e.target.value));
 

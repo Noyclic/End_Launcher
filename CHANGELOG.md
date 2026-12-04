@@ -1182,3 +1182,10 @@
 - The last attempt is retained in memory only, so retry restores the selected name/version/loader without writing duplicate metadata or exposing secrets.
 - Successful creation clears the retry state; cancellation and stale operations keep the existing rollback behavior.
 - Added regression checks for retry wiring, hidden initial state, and success cleanup.
+
+### UI/QA pass — race-safe active instance selection
+
+- Serialized active-instance changes so rapid clicks cannot leave the Rust active instance and the visible launcher selection out of sync.
+- Added a request epoch and rollback to the previous selection when the backend rejects a change.
+- Exposed an in-window busy state for the instance selector and library cards, preventing overlapping selection actions while mods, play state and home metadata are being refreshed.
+- Added regression checks for stale responses, rollback and selection busy semantics.

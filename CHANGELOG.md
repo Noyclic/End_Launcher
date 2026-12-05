@@ -1,3 +1,10 @@
+## 2026-12-05 — Selection-aware instance actions
+
+- Routed Prism, Modrinth jump-in, inspector and context-menu actions through a shared `ensureActiveInstance()` guard.
+- Actions now stop when active-instance selection is busy or rejected instead of opening mods, folders or launch flows for the previously selected instance.
+- Kept selection rollback, backend error reporting and the established Prism command order unchanged.
+- Added regression coverage for action routing and wrong-instance prevention.
+
 
 ### UI/QA pass — account refresh and recovery surface
 

@@ -788,6 +788,15 @@ async function setActive(id) {
     }
   }
 }
+async function ensureActiveInstance(id) {
+  const targetId = String(id ?? '');
+  if (!targetId) return false;
+  if (String(activeId) === targetId) return true;
+  const selected = await setActive(id);
+  if (selected) return true;
+  if (activeSelectionBusy) showToast('Дождись завершения переключения сборки.', false);
+  return false;
+}
 $('instance-select').addEventListener('change', (e) => setActive(e.target.value));
 
 // ── меню «⋯» ──
@@ -960,7 +969,7 @@ function toggleMenu(card, inst) {
 
   if (currentUi === 'prism') {
     const runRailAction = async (actionId) => {
-      await setActive(inst.id);
+      if (!await ensureActiveInstance(inst.id)) return;
       const action = $('prism-quick-actions')?.querySelector(`[data-action="${actionId}"]`);
       if (!action) throw new Error('Действие недоступно в панели экземпляра.');
       action.click();
@@ -976,7 +985,7 @@ function toggleMenu(card, inst) {
         showToast(`Для «${inst.name || 'сборки'}» восстановлена стандартная иконка.`);
       });
     }
-    item('▶ Запустить', async () => { await setActive(inst.id); playBtn.click(); });
+    item('▶ Запустить', async () => { if (!await ensureActiveInstance(inst.id)) return; playBtn.click(); });
     if (gameRunning && String(runningInstanceId) === String(inst.id)) {
       item('× Остановить', async () => invoke('stop_instance', { id: String(inst.id) }));
     }
@@ -984,7 +993,7 @@ function toggleMenu(card, inst) {
     item('▤ Изменить группу…', () => runRailAction('group'));
     item('📂 Папка', () => invoke('open_instance_folder', { id: inst.id }));
     item('🧩 Папка модов', async () => {
-      await setActive(inst.id);
+      if (!await ensureActiveInstance(inst.id)) return;
       await invoke('open_mods_folder');
     });
     item('⇩ Экспортировать…', async () => {
@@ -1018,7 +1027,7 @@ function toggleMenu(card, inst) {
     });
     // Keep Prism's familiar command order intact; End Launcher-only tools follow it.
     item('🧩 Моды', async () => {
-      await setActive(inst.id);
+      if (!await ensureActiveInstance(inst.id)) return;
       refreshInstalled();
       goPage('mods');
     });
@@ -1028,7 +1037,7 @@ function toggleMenu(card, inst) {
   }
 
   item('🧩 Моды', async () => {
-    await setActive(inst.id);
+    if (!await ensureActiveInstance(inst.id)) return;
     refreshInstalled();
     goPage('mods');
   });
@@ -2115,7 +2124,7 @@ function syncPrismQuickActions() {
       openPrismInstanceEditor(inst, button, actions);
     });
     addAction('mods', '🧩 Моды', async (inst) => {
-      await setActive(inst.id);
+      if (!await ensureActiveInstance(inst.id)) return;
       refreshInstalled();
       goPage('mods');
     });
@@ -2275,14 +2284,14 @@ function renderModrinthJumpIn() {
       mk('span', 'dim small', `${LOADER_NAME[inst.loader] || inst.loader} ${inst.version} · ${formatModrinthLastPlayed(lastPlayedAt)}${modrinthGroupFor(inst) ? ` · ${modrinthGroupFor(inst)}` : ''}`)
     );
     select.append(icon, copy);
-    select.addEventListener('click', () => setActive(inst.id));
+    select.addEventListener('click', () => { void ensureActiveInstance(inst.id); });
     const play = mk('button', 'modrinth-jump-play', '▶ Играть');
     play.type = 'button';
     play.title = 'Играть: ' + inst.name;
     play.setAttribute('aria-label', 'Запустить ' + inst.name);
     play.addEventListener('click', async (event) => {
       event.stopPropagation();
-      await setActive(inst.id);
+      if (!await ensureActiveInstance(inst.id)) return;
       playBtn.click();
     });
     const more = mk('button', 'modrinth-jump-more', '⋮');

@@ -1822,3 +1822,9 @@ assert(main.includes('Обновляем список аккаунтов…'), '
 assert(main.includes('Нажми «Обновить аккаунты» ещё раз.'), 'account refresh exposes retry guidance');
 assert(main.includes('void refreshAccounts({ interactive: true })'), 'account modal and button use interactive account refresh');
 assert(main.includes("accountRefreshState === 'loading'"), 'closing account modal invalidates explicit refresh');
+check(js.includes('async function ensureActiveInstance(id)')
+    && js.includes('if (!await ensureActiveInstance(inst.id)) return;')
+    && js.includes('void ensureActiveInstance(inst.id)')
+    && js.includes('playBtn.click();'),
+  'Instance actions must wait for a successful active-selection commit and abort instead of acting on the wrong instance');
+

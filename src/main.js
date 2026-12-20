@@ -3049,6 +3049,7 @@ function renderPrismCreateVersionBrowser() {
 }
 
 async function loadReleases({ refresh = false } = {}) {
+  const openRequest = createInstanceOpenRequest;
   if (refresh) {
     releaseIds = [];
     prismCreateVersionMetadata = Object.create(null);
@@ -3070,11 +3071,15 @@ async function loadReleases({ refresh = false } = {}) {
     }).filter(Boolean);
     if (releaseIds.length) {
       fillSelect($('mod-version'), releaseIds, $('mod-version').value);
-      const current = $('ni-version')?.value;
-      fillSelect($('ni-version'), releaseIds, current && releaseIds.includes(current) ? current : releaseIds[0]);
     }
   }
-  renderPrismCreateVersionBrowser();
+  if (isCreateDialogOpen(openRequest)) {
+    const select = $('ni-version');
+    if (select && releaseIds.length) {
+      fillSelect(select, releaseIds, releaseIds.includes(select.value) ? select.value : releaseIds[0]);
+    }
+    renderPrismCreateVersionBrowser();
+  }
   return releaseIds;
 }
 
@@ -3229,6 +3234,8 @@ function renderPrismLoaderVersionBrowser(message = '') {
   }
 }
 async function loadPrismLoaderVersions() {
+  const openRequest = createInstanceOpenRequest;
+  if (!isCreateDialogOpen(openRequest)) return;
   const loader = $('ni-loader')?.value || 'fabric';
   const gameVersion = $('ni-version')?.value || '';
   const request = ++prismLoaderVersionRequest;
@@ -3241,7 +3248,7 @@ async function loadPrismLoaderVersions() {
   renderPrismLoaderVersionBrowser('Загружаю доступные версии загрузчика…');
   try {
     const result = await invoke('list_loader_versions', { gameVersion, loader });
-    if (request !== prismLoaderVersionRequest) return;
+    if (request !== prismLoaderVersionRequest || !isCreateDialogOpen(openRequest)) return;
     prismLoaderVersions = Array.isArray(result)
       ? result.filter((item) => item && typeof item.version === 'string' && item.version.trim())
       : [];
@@ -3255,7 +3262,7 @@ async function loadPrismLoaderVersions() {
       $('ni-msg').textContent = `${prismLoaderDescriptions[loader]?.[0] || loader}: нет доступных версий для Minecraft ${gameVersion}.`;
     }
   } catch (error) {
-    if (request !== prismLoaderVersionRequest) return;
+    if (request !== prismLoaderVersionRequest || !isCreateDialogOpen(openRequest)) return;
     renderPrismLoaderVersionBrowser('Не удалось получить версии. Проверь подключение и нажми «Обновить».');
     if ($('ni-msg')) $('ni-msg').textContent = String(error);
   }
@@ -3272,19 +3279,22 @@ renderPrismLoaderOptions();
 $('ni-loader-version-refresh')?.addEventListener('click', () => loadPrismLoaderVersions());
 
 $('ni-version-refresh')?.addEventListener('click', async () => {
+  const openRequest = createInstanceOpenRequest;
+  if (!isCreateDialogOpen(openRequest)) return;
   const button = $('ni-version-refresh');
   if (button) button.disabled = true;
   const body = $('ni-version-rows');
   if (body) body.innerHTML = '<tr><td colspan="3" class="dim">Обновляю список версий…</td></tr>';
   try {
     const ids = await loadReleases({ refresh: true });
+    if (!isCreateDialogOpen(openRequest)) return;
     if (ids.length) {
       if ($('ni-msg')) $('ni-msg').textContent = 'Список версий обновлён.';
     } else if ($('ni-msg')) {
       $('ni-msg').textContent = 'Не удалось загрузить список версий. Проверь подключение к интернету.';
     }
   } finally {
-    if (button) button.disabled = false;
+    if (button && isCreateDialogOpen(openRequest)) button.disabled = false;
   }
 });
 
@@ -3367,11 +3377,19 @@ function updateCreateProgress(message, ratio = null) {
   }
   wrapper?.setAttribute('aria-busy', 'true');
 }
+function isCreateDialogOpen(request) {
+  const wrapper = $('new-instance');
+  if (request !== createInstanceOpenRequest || !wrapper || wrapper.style.display === 'none' || wrapper.getAttribute('aria-hidden') === 'true') return false;
+  return true;
+}
 function closeNewInstance() {
   createInstanceOpenRequest += 1;
   cancelCreateInstanceOperation();
   resetCreateProgress();
   const wrapper = $('new-instance');
+  wrapper.removeAttribute('aria-busy');
+  const refresh = $('ni-version-refresh');
+  if (refresh) refresh.disabled = false;
   wrapper.style.display = 'none';
   wrapper.setAttribute('aria-hidden', 'true');
   wrapper.querySelector('[role="dialog"]')?.removeAttribute('aria-modal');
@@ -3529,10 +3547,9 @@ async function openNewInstance() {
     } catch {}
   }
   const ids = await loadReleases();
-  if (openRequest !== createInstanceOpenRequest || wrapper.style.display === 'none' || wrapper.getAttribute('aria-hidden') === 'true') return;
-  renderPrismCreateVersionBrowser();
+  if (!isCreateDialogOpen(openRequest)) return;
   await loadPrismLoaderVersions();
-  if (openRequest !== createInstanceOpenRequest || wrapper.style.display === 'none' || wrapper.getAttribute('aria-hidden') === 'true') return;
+  if (!isCreateDialogOpen(openRequest)) return;
   if (!ids.length) $('ni-msg').textContent = 'Не удалось получить список версий (нет интернета?)';
   $('ni-name').focus();
 }
@@ -3654,9 +3671,9 @@ $('ni-create').addEventListener('click', async () => {
           loaderVersion,
         });
       }
+      assertCreateInstanceOperation(operation);
       loaderPrepared = true;
       if (lastCreateAttempt) lastCreateAttempt.loaderPrepared = true;
-      assertCreateInstanceOperation(operation);
     }
 
     setCreateProgress('Сохраняем экземпляр и выбранную версию загрузчика…');
@@ -3667,10 +3684,10 @@ $('ni-create').addEventListener('click', async () => {
       loader,
       loaderVersion,
     });
+    assertCreateInstanceOperation(operation);
     const groupName = currentUi === 'prism' ? String($('ni-group')?.value || '').trim() : '';
     if (created?.id && groupName) savePrismInstanceGroup(created, groupName);
 
-    assertCreateInstanceOperation(operation);
     closeNewInstance();
     clearCreateAttempt();
     $('ni-name').value = '';

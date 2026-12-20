@@ -1764,8 +1764,8 @@ check(css.includes('html[data-ui="modrinth"] #library .inst-card:focus-visible')
 assert(js.includes('modrinthSelectionUndo'), 'Modrinth selection undo state missing');
 assert(js.includes('function undoModrinthBulkAction()'), 'Modrinth bulk undo handler missing');
 assert(js.includes('Не удалось сохранить избранное'), 'Favorite persistence failure is not surfaced');
-assert(js.includes('localStorage.setItem(FAVORITES_STORE, JSON.stringify([...previous]))'), 'Favorite rollback snapshot missing');
-assert(js.includes('localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(previous))'), 'Group rollback snapshot missing');
+assert(js.includes('localStorage.setItem(FAVORITES_STORE, JSON.stringify([...restored]))'), 'Favorite rollback persistence missing');
+assert(js.includes('localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(restored))'), 'Group rollback persistence missing');
 assert(html.includes('id="modrinth-selection-undo"'), 'Modrinth undo control missing');
 assert(css.includes('#modrinth-selection-undo'), 'Modrinth undo styling missing');
 
@@ -1775,7 +1775,7 @@ check(html.includes('id="modrinth-bulk-status"') && html.includes('aria-live="po
 check(js.includes('function setModrinthBulkStatus(message, tone = \'\')') && js.includes('function restoreModrinthBulkFocus'), 'Modrinth bulk action status and focus recovery helpers must exist');
 check(js.includes('Control+Z Meta+Z') && js.includes('undoModrinthBulkAction()'), 'Modrinth bulk undo must be keyboard reachable with Ctrl/Cmd+Z');
 check(js.includes("event.key === 'Escape'") && js.includes('modrinth-bulk-group-editor') && js.includes('restoreModrinthBulkFocus()'), 'Modrinth bulk group editor must close with Escape and restore focus');
-check(js.includes('selection: selectedSnapshot') && js.includes('modrinthSelectedIds = new Set(selectedSnapshot)'), 'Bulk undo must restore the selection snapshot together with the data snapshot');
+check(js.includes('selection: selectedSnapshot') && js.includes('modrinthSelectedIds = new Set(action.selection)'), 'Bulk undo must restore the selection snapshot together with the data snapshot');
 check(css.includes('.modrinth-bulk-status[data-tone=\'success\']') && css.includes('@media (max-width: 700px)'), 'Modrinth bulk status must remain readable and contained on narrow layouts');
 
 

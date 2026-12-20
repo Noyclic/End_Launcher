@@ -1253,7 +1253,7 @@ function toggleSelectedModrinthFavorites() {
   const focusTarget = captureModrinthBulkFocus();
   const selectedSnapshot = new Set(modrinthSelectedIds);
   const allFavorite = [...modrinthSelectedIds].every((id) => favoriteInstanceIds.has(String(id)));
-  const previous = new Set(favoriteInstanceIds);
+  const changed = [...selectedSnapshot].filter((id) => favoriteInstanceIds.has(id) === allFavorite);
   const next = new Set(favoriteInstanceIds);
   modrinthSelectedIds.forEach((id) => allFavorite ? next.delete(String(id)) : next.add(String(id)));
   try {
@@ -1268,10 +1268,11 @@ function toggleSelectedModrinthFavorites() {
     selection: selectedSnapshot,
     focusTarget,
     restore: () => {
-      localStorage.setItem(FAVORITES_STORE, JSON.stringify([...previous]));
-      favoriteInstanceIds = previous;
-      modrinthSelectedIds = new Set(selectedSnapshot);
-      return true;
+      const restored = new Set(favoriteInstanceIds);
+      // Undo only the entries this operation changed, not later edits to other profiles.
+      changed.forEach((id) => allFavorite ? restored.add(id) : restored.delete(id));
+      localStorage.setItem(FAVORITES_STORE, JSON.stringify([...restored]));
+      favoriteInstanceIds = restored;
     },
   };
   modrinthBulkFocusTarget = focusTarget;
@@ -1285,6 +1286,8 @@ function undoModrinthBulkAction() {
   const action = modrinthSelectionUndo;
   try {
     action.restore();
+    modrinthSelectedIds = new Set(action.selection);
+    persistModrinthSelection();
     modrinthSelectionUndo = null;
     renderLibrary();
     restoreModrinthBulkFocus(action.focusTarget);
@@ -1300,12 +1303,15 @@ function applySelectedModrinthGroup(rawGroup) {
   if (!modrinthSelectedIds.size) return;
   const focusTarget = captureModrinthBulkFocus();
   const selectedSnapshot = new Set(modrinthSelectedIds);
-  const group = String(rawGroup || '').trim().slice(0, 32);
-  const previous = { ...prismInstanceGroups };
+  const label = String(rawGroup || '').trim().slice(0, 32);
+  const group = label.toLocaleLowerCase() === 'без группы' ? '' : label;
+  const previous = new Map();
   const next = { ...prismInstanceGroups };
-  modrinthSelectedIds.forEach((id) => {
-    if (!group || group.toLocaleLowerCase() === 'без группы') delete next[String(id)];
-    else next[String(id)] = group;
+  selectedSnapshot.forEach((id) => {
+    if (prismInstanceGroups[id] === (group || undefined)) return;
+    previous.set(id, prismInstanceGroups[id]);
+    if (group) next[id] = group;
+    else delete next[id];
   });
   try {
     localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(next));
@@ -1319,10 +1325,14 @@ function applySelectedModrinthGroup(rawGroup) {
     selection: selectedSnapshot,
     focusTarget,
     restore: () => {
-      localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(previous));
-      prismInstanceGroups = previous;
-      modrinthSelectedIds = new Set(selectedSnapshot);
-      return true;
+      const restored = { ...prismInstanceGroups };
+      previous.forEach((value, id) => {
+        if (restored[id] !== (group || undefined)) return;
+        if (value === undefined) delete restored[id];
+        else restored[id] = value;
+      });
+      localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(restored));
+      prismInstanceGroups = restored;
     },
   };
   modrinthBulkFocusTarget = focusTarget;

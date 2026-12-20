@@ -1342,10 +1342,12 @@ check(exportWriterSource.includes('create_new(true)')
     && exportWriterSource.includes('std::fs::hard_link(&temp_path, archive_path)')
     && exportWriterSource.includes('std::fs::rename(&temp_path, archive_path)')
     && exportWriterSource.includes('std::fs::remove_file(&temp_path)')
-    && exportWriterSource.includes('excluded_relative == Some(relative_path)'),
+    && exportWriterSource.includes('excluded_relative.contains(&Some(relative_path))')
+    && exportWriterSource.includes('[&canonical_temp, &canonical_destination]'),
   'Instance ZIP export must stage a complete archive, avoid accidental overwrite, clean failures and skip its own temporary file');
 check(rustInstances.includes('write_instance_export(&id, &archive_path, false)')
-    && rustInstances.includes('write_instance_export(&id, &destination, true)')
+    && rustInstances.includes('ensure_export_overwrite_confirmed(&destination, extension_was_added)?')
+    && rustInstances.includes('write_instance_export(&id, &destination, !extension_was_added)')
     && rustInstances.includes('pick_local_path("export") returns only after the native Save As overwrite prompt is accepted'),
   'Only the confirmed native Save As flow may replace an existing archive');
 for (const testName of [
@@ -1353,7 +1355,8 @@ for (const testName of [
   'export_without_confirmation_never_overwrites_an_existing_archive',
   'confirmed_export_replaces_an_existing_archive_with_a_valid_zip',
   'failed_export_does_not_publish_a_partial_archive_or_leave_a_temp_file',
-  'failed_confirmed_overwrite_keeps_the_previous_archive_intact'
+  'failed_confirmed_overwrite_keeps_the_previous_archive_intact',
+  'confirmed_export_inside_instance_does_not_embed_the_previous_backup'
 ]) {
   check(rustInstances.includes(testName), 'Missing ZIP export regression test: ' + testName);
 }

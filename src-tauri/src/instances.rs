@@ -525,12 +525,12 @@ fn write_directory_zip(
 
     write_zip_atomically(archive_path, overwrite_existing, |zip, temp_path| {
         let canonical_temp = std::fs::canonicalize(temp_path).map_err(err)?;
-        // A user may choose a ZIP path inside the instance itself. Do not archive
-        // the temporary file while it is still being written.
-        let excluded_relative = canonical_temp
-            .strip_prefix(&source_root)
-            .ok()
-            .map(Path::to_path_buf);
+        // The temporary file lives beside the destination, even when the path
+        // selected by the user reaches the instance through an alias.
+        let final_name = archive_path.file_name().ok_or("Не указано имя ZIP-файла")?;
+        let canonical_destination = canonical_temp.with_file_name(final_name);
+        let excluded_relative = [&canonical_temp, &canonical_destination]
+            .map(|path| path.strip_prefix(&source_root).ok());
         let options = zip::write::FileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
 
@@ -538,14 +538,14 @@ fn write_directory_zip(
             zip: &mut zip::ZipWriter<std::fs::File>,
             root: &Path,
             dir: &Path,
-            excluded_relative: Option<&Path>,
+            excluded_relative: &[Option<&Path>; 2],
             options: zip::write::FileOptions,
         ) -> Result<(), String> {
             for entry in std::fs::read_dir(dir).map_err(err)? {
                 let entry = entry.map_err(err)?;
                 let path = entry.path();
                 let relative_path = path.strip_prefix(root).map_err(err)?;
-                if excluded_relative == Some(relative_path) {
+                if excluded_relative.contains(&Some(relative_path)) {
                     continue;
                 }
                 let rel = relative_path.to_string_lossy().replace('\\', "/");
@@ -566,7 +566,7 @@ fn write_directory_zip(
             zip,
             &source_root,
             &source_root,
-            excluded_relative.as_deref(),
+            &excluded_relative,
             options,
         )
     })
@@ -1917,6 +1917,26 @@ mod instance_export_tests {
         archive.by_name("mods/example.jar").unwrap().read_to_string(&mut data).unwrap();
         assert_eq!(data, "mod-data");
         assert_no_temporary_exports(&export_dir);
+    }
+
+    #[test]
+    fn confirmed_export_inside_instance_does_not_embed_the_previous_backup() {
+        let root = TestDirectory::new();
+        let source = create_source(root.path());
+        let destination = source.join("saves/backup.zip");
+        let other_zip = source.join("saves/keep.zip");
+        fs::write(&destination, b"old-backup").unwrap();
+        fs::write(&other_zip, b"another-user-file").unwrap();
+
+        let saved = write_directory_zip(&source, &destination, true).unwrap();
+
+        assert_eq!(Path::new(&saved), destination);
+        let mut archive = zip::ZipArchive::new(fs::File::open(&destination).unwrap()).unwrap();
+        assert!(archive.by_name("saves/backup.zip").is_err());
+        let mut kept = Vec::new();
+        archive.by_name("saves/keep.zip").unwrap().read_to_end(&mut kept).unwrap();
+        assert_eq!(kept, b"another-user-file");
+        assert_no_temporary_exports(&source.join("saves"));
     }
 
     #[test]

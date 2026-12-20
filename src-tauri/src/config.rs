@@ -90,10 +90,79 @@ pub fn load() -> AppConfig {
 
 pub fn save(cfg: &AppConfig) -> Result<(), String> {
     let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    // пишем во временный файл и переименовываем: обрыв записи не испортит config.json
-    let tmp = config_path().with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, config_path()).map_err(|e| e.to_string())
+    write_config_file(&config_path(), json.as_bytes()).map_err(|e| e.to_string())
+}
+
+fn write_config_file(path: &std::path::Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    // Concurrent Duplicate calls can both save the active instance. A shared
+    // config.json.tmp lets either writer rename the other writer's file.
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..64 {
+        let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let temp = path.with_extension(format!("json.{}.{id}.tmp", std::process::id()));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut staged = match options.open(&temp) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        let written = staged.write_all(contents);
+        drop(staged);
+        let result = written.and_then(|()| fs::rename(&temp, path));
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        return result;
+    }
+    Err(Error::new(ErrorKind::AlreadyExists, "Не удалось создать временный файл конфигурации"))
+}
+
+#[cfg(test)]
+mod config_file_write_tests {
+    use super::write_config_file;
+    use std::{fs, sync::{Arc, Barrier}};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn concurrent_config_writes_publish_complete_documents_without_shared_temp_files() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("end-launcher-config-test-{}-{stamp}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("config.json");
+        let barrier = Arc::new(Barrier::new(8));
+        let workers: Vec<_> = (0..8)
+            .map(|writer| {
+                let barrier = Arc::clone(&barrier);
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let bytes = serde_json::to_vec(&vec![writer; 8192]).unwrap();
+                    barrier.wait();
+                    for _ in 0..16 {
+                        write_config_file(&path, &bytes)?;
+                    }
+                    Ok::<(), std::io::Error>(())
+                })
+            })
+            .collect();
+        let results: Vec<_> = workers.into_iter().map(|worker| worker.join().unwrap()).collect();
+        let bytes = fs::read(&path).unwrap();
+        let files = fs::read_dir(&root).unwrap().count();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+        let values: Vec<u8> = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(values.len(), 8192);
+        assert!(values.iter().all(|value| *value == values[0] && *value < 8));
+        assert_eq!(files, 1, "temporary files must be cleaned after publishing");
+    }
 }
 
 /// Материал ключа для совместимого XOR-формата.

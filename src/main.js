@@ -675,9 +675,10 @@ function renderInstanceSelect() {
   sel.value = activeId || '';
 }
 
-async function loadInstances() {
+async function loadInstances({ shouldApply = () => true } = {}) {
   // -> Rust: instances.rs :: list_instances() / get_active_instance()
   const requestId = ++instancesLoadRequestId;
+  const canApply = () => requestId === instancesLoadRequestId && shouldApply();
   const previousActiveId = activeId;
   const previousInstances = instances.slice();
   instancesLoadRetrying = Boolean(instancesLoaded && instancesLoadError);
@@ -690,18 +691,22 @@ async function loadInstances() {
   renderLibrary();
   try {
     const nextInstances = await invoke('list_instances');
-    if (requestId !== instancesLoadRequestId) return;
+    if (!canApply()) return;
     const backendActiveId = await invoke('get_active_instance');
-    if (requestId !== instancesLoadRequestId) return;
-    instances = Array.isArray(nextInstances) ? nextInstances : [];
+    if (!canApply()) return;
+    const loadedInstances = Array.isArray(nextInstances) ? nextInstances : [];
+    const nextActiveId = loadedInstances.some((i) => i.id === previousActiveId)
+      ? previousActiveId
+      : (loadedInstances.some((i) => i.id === backendActiveId) ? backendActiveId : (loadedInstances[0]?.id || null));
+    if (nextActiveId && nextActiveId !== backendActiveId) {
+      await invoke('set_active_instance', { id: nextActiveId }).catch(() => {});
+    }
+    if (!canApply()) return;
+    instances = loadedInstances;
+    activeId = nextActiveId;
     instancesLoadError = null;
     instancesLoadStale = false;
     instancesLoadRefreshing = false;
-    activeId = instances.some((i) => i.id === previousActiveId)
-      ? previousActiveId
-      : (instances.some((i) => i.id === backendActiveId) ? backendActiveId : (instances[0] ? instances[0].id : null));
-    if (activeId && activeId !== backendActiveId) await invoke('set_active_instance', { id: activeId }).catch(() => {});
-    if (requestId !== instancesLoadRequestId) return;
     instancesLoaded = true;
     instancesLoadRetrying = false;
     renderInstanceSelect();
@@ -713,7 +718,7 @@ async function loadInstances() {
     ensureHomeModsLoaded();
     if (currentUi === 'modrinth') void loadHomeModpacks();
   } catch (error) {
-    if (requestId !== instancesLoadRequestId) return;
+    if (!canApply()) return;
     // Keep the last known library visible during a transient reload failure.
     // This avoids turning a recoverable backend hiccup into a destructive-looking empty state.
     instances = previousInstances;
@@ -5567,8 +5572,21 @@ function updateDropImportProgress(payload) {
   $('instance-drop-progress-detail').textContent = details.join(' · ') || payload.message || 'Подготавливаем файлы…';
 }
 window.__TAURI__.event.listen('instance-import-progress', ({ payload }) => {
-  if (dropBusy && dropOperation && !dropOperation.cancelled && payload) updateDropImportProgress(payload);
+  if (dropBusy && dropOperation && !dropOperation.cancelled && payload && payload.stage !== 'completed') {
+    // Native completion still leaves time to cancel before publishing the profile.
+    updateDropImportProgress(payload);
+  }
 });
+async function rollbackCancelledImport(result) {
+  if (!result?.instance?.id) return;
+  try {
+    await invoke('delete_instance', { id: result.instance.id });
+  } catch (error) {
+    showToast('Импорт отменён, но временную копию не удалось убрать: ' + String(error), false);
+  }
+  // Re-read after the cleanup, never publish the cancelled request's old snapshot.
+  await loadInstances();
+}
 async function processDroppedPaths(paths) {
   if (dropBusy || dropOperation || !Array.isArray(paths) || !paths.length) return;
   dropBusy = true;
@@ -5598,7 +5616,7 @@ async function processDroppedPaths(paths) {
       try {
         const result = await invoke('import_instance', { path });
         if (operation.cancelled) {
-          if (result?.instance?.id) { try { await invoke('delete_instance', { id: result.instance.id }); } catch {} }
+          await rollbackCancelledImport(result);
           break;
         }
         const name = result?.instance?.name || 'Сборка';
@@ -5610,9 +5628,9 @@ async function processDroppedPaths(paths) {
           : result?.instance?.loader && result.instance.loader !== 'vanilla'
             ? `Версия ${loaderName} не указана в исходном манифесте; при запуске будет выбрана доступная версия.`
             : 'Загрузчик не требуется.';
-        await loadInstances();
+        await loadInstances({ shouldApply: () => !operation.cancelled });
         if (operation.cancelled) {
-          if (result?.instance?.id) { try { await invoke('delete_instance', { id: result.instance.id }); } catch {} }
+          await rollbackCancelledImport(result);
           break;
         }
         if (result?.warning) {

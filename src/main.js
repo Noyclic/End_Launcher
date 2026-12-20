@@ -5421,9 +5421,15 @@ playBtn.addEventListener('click', async () => {
       startPrismPlaySession(inst);
     }
   } catch (e) {
-    error = String(e);
+    error = String(e?.message || e || 'Не удалось запустить игру.');
   } finally {
-    await refreshPlay();
+    try {
+      await refreshPlay();
+    } catch (refreshError) {
+      // Restore Java controls from known process state even if the status query failed.
+      if (editionSel.value === 'java') updatePlayBtn();
+      if (!error && !gameRunning) error = String(refreshError?.message || refreshError || 'Не удалось обновить состояние игры.');
+    }
     if (error) playStatus.textContent = error; // иначе refreshPlay затёр бы ошибку
     else if (gameRunning) playStatus.textContent = 'Игра запущена…';
   }

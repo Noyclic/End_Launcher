@@ -1631,7 +1631,7 @@ check(js.includes('let accountsRequestId = 0;')
     && js.includes('function runAccountMutation(kind, task, successMessage, close = false)')
     && js.includes('if (requestId !== accountsRequestId || accountOperation?.cancelled) return accounts;'),
   'Account lifecycle must serialize provider mutations, disable competing controls, and ignore stale refresh responses');
-check((js.match(/async function refreshAccounts\(\)/g) || []).length === 1
+check((js.match(/\bfunction\s+refreshAccounts\s*\(/g) || []).length === 1
     && js.includes('Initial account hydration uses the stale-safe refreshAccounts() defined above.')
     && !js.includes('accounts = await invoke(\'get_accounts\');\n  showAccount();\n}'), 
   'Account refresh must have one stale-safe implementation; a later shadowing definition must not bypass request guards');
@@ -1821,7 +1821,9 @@ assert(js.includes('account-refresh-btn'), 'account refresh control is wired');
 assert(js.includes('Обновляем список аккаунтов…'), 'account refresh exposes loading status');
 assert(js.includes('Нажми «Обновить аккаунты» ещё раз.'), 'account refresh exposes retry guidance');
 assert(js.includes('void refreshAccounts({ interactive: true })'), 'account modal and button use interactive account refresh');
-assert(js.includes("accountRefreshState === 'loading'"), 'closing account modal invalidates explicit refresh');
+assert(js.includes('if (cancelOperation && accountRefreshRequestId !== null)')
+    && js.includes('if (interactive && accountRefreshRequestId === requestId)'),
+  'Closing the account modal invalidates explicit refresh; an older completion cannot clear the new busy state');
 check(js.includes('async function ensureActiveInstance(id)')
     && js.includes('if (!await ensureActiveInstance(inst.id)) return;')
     && js.includes('void ensureActiveInstance(inst.id)')

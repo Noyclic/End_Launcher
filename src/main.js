@@ -320,7 +320,7 @@ function currentName() {
 }
 let accountOperation = null;
 let accountsRequestId = 0;
-let accountRefreshState = 'idle';
+let accountRefreshRequestId = null;
 const ACCOUNT_CONTROL_IDS = [
   'account-offline-btn',
   'account-use-microsoft',
@@ -339,7 +339,7 @@ function setAccountMessage(text, target = 'acc-msg') {
 }
 function syncAccountOperationState() {
   const dialog = document.querySelector('#account-modal [role="dialog"]');
-  const busy = Boolean(accountOperation) || accountRefreshState === 'loading';
+  const busy = Boolean(accountOperation) || accountRefreshRequestId !== null;
   dialog?.setAttribute('aria-busy', String(busy));
   ACCOUNT_CONTROL_IDS.forEach((id) => {
     const button = $(id);
@@ -350,8 +350,8 @@ function syncAccountOperationState() {
   });
   const refresh = $('account-refresh-btn');
   if (refresh) {
-    refresh.textContent = accountRefreshState === 'loading' ? 'Обновляем…' : '↻ Обновить аккаунты';
-    refresh.setAttribute('aria-busy', String(accountRefreshState === 'loading'));
+    refresh.textContent = accountRefreshRequestId !== null ? 'Обновляем…' : '↻ Обновить аккаунты';
+    refresh.setAttribute('aria-busy', String(accountRefreshRequestId !== null));
   }
   $('ms-cancel')?.toggleAttribute('hidden', !(accountOperation && accountOperation.kind === 'microsoft'));
 }
@@ -382,10 +382,10 @@ function cancelAccountOperation(message = 'Операция входа отме�
   return true;
 }
 async function refreshAccounts({ interactive = false } = {}) {
-  if (accountRefreshState === 'loading') return accounts;
+  if (accountRefreshRequestId !== null) return accounts;
   const requestId = ++accountsRequestId;
   if (interactive) {
-    accountRefreshState = 'loading';
+    accountRefreshRequestId = requestId;
     syncAccountOperationState();
     setAccountMessage('Обновляем список аккаунтов…');
   }
@@ -405,8 +405,8 @@ async function refreshAccounts({ interactive = false } = {}) {
     }
     throw error;
   } finally {
-    if (interactive) {
-      accountRefreshState = 'idle';
+    if (interactive && accountRefreshRequestId === requestId) {
+      accountRefreshRequestId = null;
       syncAccountOperationState();
     }
   }
@@ -468,7 +468,7 @@ $('account-offline-btn').addEventListener('click', () => setActiveAccount('offli
 $('account-use-microsoft').addEventListener('click', () => setActiveAccount('microsoft'));
 $('account-use-ely').addEventListener('click', () => setActiveAccount('ely'));
 $('account-refresh-btn').addEventListener('click', () => {
-  if (accountOperation || accountRefreshState === 'loading') return;
+  if (accountOperation || accountRefreshRequestId !== null) return;
   void refreshAccounts({ interactive: true }).catch(() => {});
 });
 
@@ -3747,21 +3747,18 @@ function openAccountModal() {
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   $('account-modal-close')?.focus();
-  if (!accountOperation && accountRefreshState === 'idle') void refreshAccounts({ interactive: true }).catch(() => {});
+  if (!accountOperation && accountRefreshRequestId === null) void refreshAccounts({ interactive: true }).catch(() => {});
 }
 function closeAccountModal({ cancelOperation = true } = {}) {
   const modal = $('account-modal');
-  const hadActiveOperation = Boolean(accountOperation);
-  if (cancelOperation && hadActiveOperation) {
+  if (cancelOperation && accountOperation) {
     cancelAccountOperation('Операция входа отменена при закрытии окна.');
-    // Invalidate any in-flight account refresh so a late response cannot repaint
-    // the just-closed modal or restore a provider that the user already abandoned.
-    accountsRequestId += 1;
   }
-  if (cancelOperation && accountRefreshState === 'loading') {
-    // The explicit refresh has no accountOperation object, so closing the modal
-    // must invalidate it separately before its promise settles.
+  if (cancelOperation && accountRefreshRequestId !== null) {
+    // Retire this request now so reopening does not have to wait for its response.
     accountsRequestId += 1;
+    accountRefreshRequestId = null;
+    syncAccountOperationState();
   }
   modal.classList.remove('open');
   modal.setAttribute('aria-hidden', 'true');

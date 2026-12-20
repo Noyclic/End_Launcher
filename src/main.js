@@ -4863,6 +4863,7 @@ function applyUi(mode) {
   }
 }
 let uiChoiceRevision = 0;
+let uiSaveQueue = Promise.resolve();
 async function chooseUi(mode) {
   if (!UI_STYLES[mode]) mode = 'end';
   const revision = ++uiChoiceRevision;
@@ -4882,8 +4883,13 @@ async function chooseUi(mode) {
   goPage('play');
   try {
     // -> Rust: config.rs :: set_ui_style(style) — запоминаем между запусками
-    await invoke('set_ui_style', { style: mode });
-    try { localStorage.setItem('el-ui-style', mode); } catch {}
+    const save = uiSaveQueue.then(() => invoke('set_ui_style', { style: mode }));
+    // Preserve click order even when one native save is slow or rejects.
+    uiSaveQueue = save.catch(() => {});
+    await save;
+    if (revision === uiChoiceRevision) {
+      try { localStorage.setItem('el-ui-style', mode); } catch {}
+    }
     return true;
   } catch (error) {
     console.error(error);
@@ -5232,18 +5238,18 @@ $('launcher-banner-play')?.addEventListener('click', () => {
 const uiStartupRevision = uiChoiceRevision;
 invoke('get_ui_style').then((storedMode) => {
   if (uiChoiceRevision !== uiStartupRevision) return;
-  const mode = UI_STYLES[storedMode] ? storedMode : 'end';
+  const mode = Object.hasOwn(UI_STYLES, storedMode) ? storedMode : null;
   let legacyMode = null;
   try {
     const candidate = localStorage.getItem('el-ui-style');
     if (UI_STYLES[candidate]) legacyMode = candidate;
   } catch {}
   // Older first-run setup only wrote to localStorage, not config.json. Recover that choice once.
-  if (mode === 'end' && legacyMode && legacyMode !== 'end') {
+  if (mode === null && legacyMode && legacyMode !== 'end') {
     chooseUi(legacyMode);
     return;
   }
-  applyUi(mode);
+  applyUi(mode ?? 'end');
 }).catch((error) => console.error('Не удалось загрузить стиль интерфейса:', error));
 
 // ─────────────── ВНЕШНИЙ ВИД: автоскрытие меню и анимации ───────────────
@@ -7482,7 +7488,6 @@ ensureNewsLoaded();
     safeWrite('el-first-run-complete','1');
     safeWrite('el-edition',mode);
     document.documentElement.dataset.edition = mode === 'minimal' ? 'minimal' : 'ai';
-    safeWrite('el-ui-style',layout);
     safeWrite('ui-anim',$('welcome-animations').checked ? '1' : '0');
     safeWrite('pet-on',$('welcome-mascot-enabled').checked ? '1' : '0');
     const anim = $('ui-anim'); if (anim) anim.checked = $('welcome-animations').checked;

@@ -293,11 +293,10 @@ fn is_valid_ui_style(style: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn get_ui_style() -> String {
+pub fn get_ui_style() -> Option<String> {
     load()
         .ui_style
         .filter(|style| is_valid_ui_style(style))
-        .unwrap_or_else(|| "end".to_string())
 }
 
 #[tauri::command]

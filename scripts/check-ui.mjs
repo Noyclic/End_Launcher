@@ -782,7 +782,7 @@ check(js.includes("addAction('shortcut', '↗ Создать ярлык'")
 
 check(js.includes("card.addEventListener('dblclick', async (event) => {")
       && js.includes("if (currentUi !== 'prism' || event.target.closest('button, input, select, textarea')) return;")
-      && js.includes("await setActive(inst.id);\n      playBtn.click();"),
+      && js.includes("event.preventDefault();\n      await requestInstancePlay(inst.id);"),
   'Double-clicking a Prism instance tile should launch that instance without changing click actions in other layouts');
 
 const prismMenuStart = js.indexOf("if (currentUi === 'prism') {", js.indexOf("function toggleMenu(card, inst)"));
@@ -1664,7 +1664,7 @@ for (const [name, ok] of accountLifecycle) assert(ok, name);
 check(js.includes('let activeSelectionRequestId = 0;')
     && js.includes('let activeSelectionBusy = false;')
     && js.includes('function syncActiveSelectionState()')
-    && js.includes('if (activeSelectionBusy) return false;')
+    && js.includes('if (!id || activeSelectionBusy) return false;')
     && js.includes('if (requestId !== activeSelectionRequestId) return false;')
     && js.includes("showToast('Не удалось выбрать сборку: ' + String(error), false);"),
   'Active instance selection must serialize backend writes, ignore stale responses, restore the previous selection on failure, and expose busy state');
@@ -1761,11 +1761,11 @@ check(css.includes('html[data-ui="modrinth"] #library .inst-card:focus-visible')
 
 
 // Modrinth bulk-action recovery: failed persistence must not claim success, and the last action must be undoable.
-assert(main.includes('modrinthSelectionUndo'), 'Modrinth selection undo state missing');
-assert(main.includes('function undoModrinthBulkAction()'), 'Modrinth bulk undo handler missing');
-assert(main.includes('Не удалось сохранить избранное'), 'Favorite persistence failure is not surfaced');
-assert(main.includes('localStorage.setItem(FAVORITES_STORE, JSON.stringify([...previous]))'), 'Favorite rollback snapshot missing');
-assert(main.includes('localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(previous))'), 'Group rollback snapshot missing');
+assert(js.includes('modrinthSelectionUndo'), 'Modrinth selection undo state missing');
+assert(js.includes('function undoModrinthBulkAction()'), 'Modrinth bulk undo handler missing');
+assert(js.includes('Не удалось сохранить избранное'), 'Favorite persistence failure is not surfaced');
+assert(js.includes('localStorage.setItem(FAVORITES_STORE, JSON.stringify([...previous]))'), 'Favorite rollback snapshot missing');
+assert(js.includes('localStorage.setItem(PRISM_INSTANCE_GROUPS_STORE, JSON.stringify(previous))'), 'Group rollback snapshot missing');
 assert(html.includes('id="modrinth-selection-undo"'), 'Modrinth undo control missing');
 assert(css.includes('#modrinth-selection-undo'), 'Modrinth undo styling missing');
 
@@ -1794,7 +1794,7 @@ check(html.includes('id="modrinth-instance-inspector"')
     && html.includes('id="modrinth-inspector-more"'),
   'Modrinth must expose a functional selected-instance inspector with quick actions');
 check(js.includes('function renderModrinthInspector()')
-    && js.includes('await setActive(inst.id);')
+    && js.includes('if (!await ensureActiveInstance(inst.id)) return;')
     && js.includes("invoke('launch_instance', { id: inst.id });")
     && js.includes("if (editionSel.value === 'bedrock')")
     && js.includes('Do not hide the original backend error behind a refresh failure.')
@@ -1816,12 +1816,12 @@ check(js.includes("await invoke('launch_instance', { id: inst.id });")
   'Selected Modrinth inspector play must await the real Java launch, reject Bedrock mismatch, and keep busy state until refresh completes');
 
 
-assert(main.includes('async function refreshAccounts({ interactive = false } = {})'), 'account refresh supports explicit retry state');
-assert(main.includes('account-refresh-btn'), 'account refresh control is wired');
-assert(main.includes('Обновляем список аккаунтов…'), 'account refresh exposes loading status');
-assert(main.includes('Нажми «Обновить аккаунты» ещё раз.'), 'account refresh exposes retry guidance');
-assert(main.includes('void refreshAccounts({ interactive: true })'), 'account modal and button use interactive account refresh');
-assert(main.includes("accountRefreshState === 'loading'"), 'closing account modal invalidates explicit refresh');
+assert(js.includes('async function refreshAccounts({ interactive = false } = {})'), 'account refresh supports explicit retry state');
+assert(js.includes('account-refresh-btn'), 'account refresh control is wired');
+assert(js.includes('Обновляем список аккаунтов…'), 'account refresh exposes loading status');
+assert(js.includes('Нажми «Обновить аккаунты» ещё раз.'), 'account refresh exposes retry guidance');
+assert(js.includes('void refreshAccounts({ interactive: true })'), 'account modal and button use interactive account refresh');
+assert(js.includes("accountRefreshState === 'loading'"), 'closing account modal invalidates explicit refresh');
 check(js.includes('async function ensureActiveInstance(id)')
     && js.includes('if (!await ensureActiveInstance(inst.id)) return;')
     && js.includes('void ensureActiveInstance(inst.id)')

@@ -691,18 +691,19 @@ async function loadInstances() {
   try {
     const nextInstances = await invoke('list_instances');
     if (requestId !== instancesLoadRequestId) return;
+    if (!Array.isArray(nextInstances)) throw new Error('Лаунчер вернул некорректный список сборок.');
     const backendActiveId = await invoke('get_active_instance');
     if (requestId !== instancesLoadRequestId) return;
-    instances = Array.isArray(nextInstances) ? nextInstances : [];
+    instances = nextInstances;
     instancesLoadError = null;
     instancesLoadStale = false;
-    instancesLoadRefreshing = false;
     activeId = instances.some((i) => i.id === previousActiveId)
       ? previousActiveId
       : (instances.some((i) => i.id === backendActiveId) ? backendActiveId : (instances[0] ? instances[0].id : null));
     if (activeId && activeId !== backendActiveId) await invoke('set_active_instance', { id: activeId }).catch(() => {});
     if (requestId !== instancesLoadRequestId) return;
     instancesLoaded = true;
+    instancesLoadRefreshing = false;
     instancesLoadRetrying = false;
     renderInstanceSelect();
     renderLibrary();
@@ -720,7 +721,7 @@ async function loadInstances() {
     activeId = previousInstances.some((item) => String(item.id) === String(previousActiveId))
       ? previousActiveId
       : (previousInstances[0]?.id || null);
-    instancesLoadError = error;
+    instancesLoadError = error ?? new Error('Не удалось загрузить список сборок.');
     instancesLoadStale = previousInstances.length > 0;
     instancesLoadRefreshing = false;
     instancesLoaded = true;
@@ -2336,7 +2337,9 @@ function syncModrinthGroupFilterOptions() {
   }
   const groups = [...groupCounts.keys()].sort((a, b) => naturalCompare(a, b));
   const validGroupValues = new Set(groups.map((group) => `group:${group}`));
-  if (instancesLoaded && modrinthGroupFilter.startsWith('group:') && !validGroupValues.has(modrinthGroupFilter)) {
+  const confirmedLibrary = instancesLoaded && !instancesLoadRefreshing && instancesLoadError === null;
+  const missingGroup = modrinthGroupFilter.startsWith('group:') && !validGroupValues.has(modrinthGroupFilter);
+  if (confirmedLibrary && missingGroup) {
     modrinthGroupFilter = 'all';
     try { localStorage.setItem('el-modrinth-group-filter', 'all'); } catch {}
   }
@@ -2355,6 +2358,9 @@ function syncModrinthGroupFilterOptions() {
     groupOptions.label = 'Отдельные группы';
     for (const group of groups) addOption(groupOptions, `group:${group}`, `${group} (${groupCounts.get(group)})`);
     select.appendChild(groupOptions);
+  }
+  if (!confirmedLibrary && missingGroup) {
+    addOption(select, modrinthGroupFilter, `${modrinthGroupFilter.slice(6)} · сохранённый фильтр`);
   }
   select.value = modrinthGroupFilter;
 }

@@ -79,19 +79,38 @@ pub fn active_dir() -> PathBuf {
         .unwrap_or_else(crate::config::game_dir)
 }
 
-#[tauri::command]
-pub fn list_instances() -> Vec<Instance> {
-    let mut v = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(instances_dir()) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            if let Some(inst) = get(&name) {
-                v.push(inst);
-            }
+fn list_instances_from(root: &Path) -> Result<Vec<Instance>, String> {
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        // A fresh launcher has not created its instances directory yet.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Не удалось прочитать папку сборок: {error}")),
+    };
+    let mut instances = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(err)?;
+        let name = entry.file_name();
+        let kind = entry.file_type().map_err(err)?;
+        if !name.to_str().is_some_and(valid_id) || !(kind.is_dir() || kind.is_symlink()) {
+            continue;
+        }
+        let text = match std::fs::read_to_string(entry.path().join("instance.json")) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("Не удалось прочитать сборку {}: {error}", name.to_string_lossy())),
+        };
+        // Keep the existing behavior for an invalid individual profile.
+        if let Ok(instance) = serde_json::from_str::<Instance>(&text) {
+            instances.push(instance);
         }
     }
-    v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    v
+    instances.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(instances)
+}
+
+#[tauri::command]
+pub fn list_instances() -> Result<Vec<Instance>, String> {
+    list_instances_from(&instances_dir())
 }
 
 #[tauri::command]
@@ -932,7 +951,7 @@ fn create_import_spec(name: &str, version: &str, loader: &str, loader_version: O
         None => None,
     };
     let original_name = name.clone();
-    let existing_names: Vec<String> = list_instances().into_iter().map(|i| i.name.to_lowercase()).collect();
+    let existing_names: Vec<String> = list_instances()?.into_iter().map(|i| i.name.to_lowercase()).collect();
     let mut duplicate = 2usize;
     while existing_names.iter().any(|n| n == &name.to_lowercase()) {
         let suffix = format!(" (импорт {duplicate})");
@@ -1995,4 +2014,28 @@ mod instance_export_tests {
         super::ensure_export_overwrite_confirmed(&destination, extension_was_added).unwrap();
     }
 
+}
+
+#[cfg(test)]
+mod list_library_tests {
+    use super::list_instances_from;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    #[test]
+    fn library_distinguishes_empty_from_unreadable_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "end-launcher-library-test-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
+        ));
+        assert!(list_instances_from(&root).unwrap().is_empty());
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("pending-instance")).unwrap();
+        assert!(list_instances_from(&root).unwrap().is_empty());
+        fs::write(root.join("not-a-directory"), "test").unwrap();
+        assert!(list_instances_from(&root.join("not-a-directory")).is_err());
+        fs::create_dir(root.join("pending-instance").join("instance.json")).unwrap();
+        assert!(list_instances_from(&root).is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
 }

@@ -1034,9 +1034,9 @@ if (modrinthGroupMatcherSource) {
   assert.equal(matchesModrinthGroupFilter('Modpack', 'all'), true, 'all should not restrict groups');
 }
 check(js.includes("modrinthGroupFilter.startsWith('group:')")
-    && js.includes("groupName !== modrinthGroupFilter.slice(6)")
-    && js.includes("currentUi === 'modrinth' ? groupName : ''")
-    && js.includes('instancesLoaded && modrinthGroupFilter.startsWith'),
+    && js.includes("if (!matchesModrinthGroupFilter(groupName, modrinthGroupFilter)) return false;")
+    && js.includes("currentUi === 'modrinth' ? modrinthGroupFor(inst) : ''")
+    && js.includes('instancesLoaded && !instancesLoadRefreshing && instancesLoadError === null'),
   'Modrinth must filter one exact group, search by group name, and discard a stale selection only after instances load');
 check(js.includes("const groupName = currentUi === 'modrinth' ? modrinthGroupFor(inst) : '';"),
   'Group-name search must remain scoped to Modrinth so Prism and other layouts keep their existing search semantics');

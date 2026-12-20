@@ -748,8 +748,8 @@ function syncActiveSelectionState() {
 }
 
 async function setActive(id) {
-  if (!id || String(id) === String(activeId)) return true;
-  if (activeSelectionBusy) return false;
+  if (!id || activeSelectionBusy) return false;
+  if (String(id) === String(activeId)) return true;
   const requestId = ++activeSelectionRequestId;
   const previousId = activeId;
   activeSelectionBusy = true;
@@ -791,11 +791,23 @@ async function setActive(id) {
 async function ensureActiveInstance(id) {
   const targetId = String(id ?? '');
   if (!targetId) return false;
+  if (activeSelectionBusy) {
+    showToast('Дождись завершения переключения сборки.', false);
+    return false;
+  }
   if (String(activeId) === targetId) return true;
-  const selected = await setActive(id);
-  if (selected) return true;
-  if (activeSelectionBusy) showToast('Дождись завершения переключения сборки.', false);
-  return false;
+  return await setActive(id) && !activeSelectionBusy && String(activeId) === targetId;
+}
+async function requestInstancePlay(id) {
+  if (editionSel.value !== 'java') {
+    showToast('Выбранная сборка доступна только в Java Edition.', false);
+    return false;
+  }
+  if (!await ensureActiveInstance(id)) return false;
+  if (activeSelectionBusy || String(activeId) !== String(id)
+    || editionSel.value !== 'java' || playBtn.disabled) return false;
+  playBtn.click();
+  return true;
 }
 $('instance-select').addEventListener('change', (e) => setActive(e.target.value));
 
@@ -985,7 +997,7 @@ function toggleMenu(card, inst) {
         showToast(`Для «${inst.name || 'сборки'}» восстановлена стандартная иконка.`);
       });
     }
-    item('▶ Запустить', async () => { if (!await ensureActiveInstance(inst.id)) return; playBtn.click(); });
+    item('▶ Запустить', () => requestInstancePlay(inst.id));
     if (gameRunning && String(runningInstanceId) === String(inst.id)) {
       item('× Остановить', async () => invoke('stop_instance', { id: String(inst.id) }));
     }
@@ -2291,8 +2303,7 @@ function renderModrinthJumpIn() {
     play.setAttribute('aria-label', 'Запустить ' + inst.name);
     play.addEventListener('click', async (event) => {
       event.stopPropagation();
-      if (!await ensureActiveInstance(inst.id)) return;
-      playBtn.click();
+      await requestInstancePlay(inst.id);
     });
     const more = mk('button', 'modrinth-jump-more', '⋮');
     more.type = 'button';
@@ -2552,7 +2563,8 @@ function renderModrinthInspector() {
     if (editionSel.value === 'bedrock') {
       throw new Error('Выбранная сборка доступна только в Java Edition.');
     }
-    await setActive(inst.id);
+    if (!await ensureActiveInstance(inst.id)) return;
+    if (activeSelectionBusy || String(activeId) !== String(inst.id) || editionSel.value !== 'java' || playBtn.disabled) return;
     analyzeBtn.style.display = 'none';
     playBtn.disabled = true;
     playBtn.textContent = 'УСТАНОВКА…';
@@ -2578,7 +2590,12 @@ function renderModrinthInspector() {
       throw error;
     }
   });
-  mods.onclick = () => runModrinthInspectorAction('Открываем моды…', async () => { await setActive(inst.id); refreshInstalled(); goPage('mods'); });
+  mods.onclick = () => runModrinthInspectorAction('Открываем моды…', async () => {
+    if (!await ensureActiveInstance(inst.id)) return;
+    if (activeSelectionBusy || String(activeId) !== String(inst.id)) return;
+    refreshInstalled();
+    goPage('mods');
+  });
   folder.onclick = () => runModrinthInspectorAction('Открываем папку…', async () => { await invoke('open_instance_folder', { id: inst.id }); });
   rename.onclick = () => {
     const card = document.querySelector(`#library .inst-card[data-instance-id="${CSS.escape(String(inst.id))}"]`);
@@ -2746,8 +2763,7 @@ function renderLibrary() {
     play.setAttribute('aria-label', `Запустить ${inst.name}`);
     play.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await setActive(inst.id);
-      playBtn.click();
+      await requestInstancePlay(inst.id);
     });
     const more = mk('button', 'inst-more', '⋯');
     more.title = 'Моды и другие действия';
@@ -2779,8 +2795,7 @@ function renderLibrary() {
     card.addEventListener('dblclick', async (event) => {
       if (currentUi !== 'prism' || event.target.closest('button, input, select, textarea')) return;
       event.preventDefault();
-      await setActive(inst.id);
-      playBtn.click();
+      await requestInstancePlay(inst.id);
     });
     card.addEventListener('contextmenu', (event) => {
       if (currentUi !== 'prism') return;
@@ -5383,6 +5398,10 @@ stopBtn?.addEventListener('click', async () => {
 });
 
 playBtn.addEventListener('click', async () => {
+  if (editionSel.value === 'java' && activeSelectionBusy) {
+    showToast('Дождись завершения переключения сборки.', false);
+    return;
+  }
   let error = null;
   try {
     analyzeBtn.style.display = 'none';
@@ -6373,8 +6392,7 @@ loadInstances().then(async () => {
   // A profile shortcut always launches Java, even if Bedrock was selected in the previous session.
   editionSel.value = 'java';
   await refreshPlay();
-  await setActive(String(shortcutInstanceId));
-  playBtn.click();
+  await requestInstancePlay(String(shortcutInstanceId));
 }).catch((error) => console.error('Не удалось загрузить сборки:', error));
 ensureNewsLoaded();
 

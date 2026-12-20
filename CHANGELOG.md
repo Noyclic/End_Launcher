@@ -1,3 +1,9 @@
+## 2026-12-20 — Wait for confirmed instance before playing
+
+- Block Java Play while the selected instance is still being confirmed.
+- Keep the intended Java instance on card, context menu, Modrinth jump-in and desktop shortcut launches. Abort on a failed or superseded selection; do not fall back to another profile or Bedrock.
+- Guard Modrinth inspector Play and Mods. Added focused behavioral tests with a simulated delayed or rejected backend.
+
 ## 2026-12-05 — Selection-aware instance actions
 
 - Routed Prism, Modrinth jump-in, inspector and context-menu actions through a shared `ensureActiveInstance()` guard.

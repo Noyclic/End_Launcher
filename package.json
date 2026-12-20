@@ -9,7 +9,8 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "tauri": "tauri",
-    "test:ui": "node scripts/check-ui.mjs"
+    "test:ui": "node scripts/check-ui.mjs",
+    "test:instance-selection": "node --test scripts/check-instance-selection.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

@@ -4175,7 +4175,8 @@ $('tl-nick').addEventListener('change', async (e) => {
 // Prism uses a classic desktop toolbar. Move the existing action buttons instead of
 // cloning them, so their current handlers and IDs remain intact across layout changes.
 const prismToolbarHome = {};
-for (const id of ['library-toolbar-actions', 'prism-library-tools', 'nav-settings-button']) {
+const prismToolbarCommandIds = ['library-add', 'prism-open-folder'];
+for (const id of ['library-toolbar-actions', 'prism-library-tools', 'nav-settings-button', ...prismToolbarCommandIds]) {
   const element = $(id);
   if (element && element.parentNode && !prismToolbarHome[id]) {
     const marker = document.createComment(`${id}-original-position`);
@@ -4330,13 +4331,16 @@ function syncPrismToolbar(mode) {
     // Help and Update. Keep the original controls and their event handlers.
     element.insertBefore(addButton, element.firstChild);
     element.insertBefore(folderButton, addButton.nextSibling);
-  } else if (mode !== 'prism' && element && addButton && folderButton) {
-    // Restore the original non-Prism toolbar order when leaving the skin.
-    const originalOrder = [
-      $('library-search-control'), $('library-view'), folderButton,
-      $('library-import'), $('layout-extras-toggle'), addButton,
-    ].filter(Boolean);
-    for (const child of originalOrder) element.appendChild(child);
+  } else if (mode !== 'prism') {
+    // Overflow already restored search and its neighbors. Restore only the
+    // commands moved to the front, leaving Modrinth's controls in DOM order.
+    for (const id of prismToolbarCommandIds) {
+      const command = $(id);
+      const marker = prismToolbarHome[id];
+      if (command && marker?.parentNode && marker.nextSibling !== command) {
+        marker.parentNode.insertBefore(command, marker.nextSibling);
+      }
+    }
   }
   if (addButton) {
     const isPrism = mode === 'prism';

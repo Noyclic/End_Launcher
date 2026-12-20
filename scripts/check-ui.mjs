@@ -645,8 +645,8 @@ check(settingsPlacement >= 0
     && prismToolbarSource.includes(": $('prism-help') || prismOverflowToggle || account;")
     && prismToolbarSource.includes("element.insertBefore(addButton, element.firstChild);")
     && prismToolbarSource.includes("element.insertBefore(folderButton, addButton.nextSibling);")
-    && prismToolbarSource.includes("const originalOrder = [")
-    && prismToolbarSource.includes("$('library-search-control'), $('library-view'), folderButton"),
+    && prismToolbarSource.includes("const marker = prismToolbarHome[id];")
+    && prismToolbarSource.includes("marker.parentNode.insertBefore(command, marker.nextSibling);"),
   'Prism toolbar must keep Add Instance…, Folders, Parameters, Help and Update in the reference order and restore the original non-Prism order when leaving the skin');
 
 check(js.includes("const target = ['end', 'tl'].includes(mode) ? $('slot-page') : $('slot-bar');"),
@@ -874,9 +874,10 @@ check(html.includes('id="nav-ai-button" class="nav-btn" data-page="ai"')
 
 check(html.includes('id="library-toolbar-actions" class="library-toolbar-actions"')
       && html.includes('id="library-search-control" class="library-search"')
-      && js.includes("for (const id of ['library-toolbar-actions', 'prism-library-tools', 'nav-settings-button'])")
+      && js.includes("for (const id of ['library-toolbar-actions', 'prism-library-tools', 'nav-settings-button', ...prismToolbarCommandIds])")
       && js.includes("'library-search-control'")
-      && js.includes("sidebar.insertBefore(element, prismOverflowToggle || account)"),
+      && prismToolbarSource.includes("sidebar.insertBefore(element, commandBoundary);")
+      && js.includes("prismOverflowPanel.appendChild(element)"),
   'Prism toolbar movers need matching element IDs so the real action row and search control move into their intended toolbar/overflow containers');
 
 check(html.includes('id="library-search-control"')

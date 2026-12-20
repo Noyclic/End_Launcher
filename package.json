@@ -10,10 +10,12 @@
     "build": "tauri build",
     "tauri": "tauri",
     "test:ui": "node scripts/check-ui.mjs",
-    "test:instance-selection": "node --test scripts/check-instance-selection.mjs"
+    "test:instance-selection": "node --test scripts/check-instance-selection.mjs",
+    "test:prism-toolbar": "node --test scripts/check-prism-toolbar.mjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "linkedom": "0.18.12"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"

@@ -3544,7 +3544,6 @@ $('ni-retry')?.addEventListener('click', () => {
   $('ni-version').value = attempt.version;
   $('ni-loader').value = attempt.loader;
   selectedLoaderVersion = attempt.loaderVersion;
-  if (attempt.loaderPrepared) $('ni-msg').textContent = 'Загрузчик уже подготовлен; повторяем сохранение экземпляра…';
   if (typeof renderPrismLoaderVersions === 'function') renderPrismLoaderVersions();
   $('ni-msg').textContent = 'Повторяем последнюю попытку…';
   $('ni-retry').hidden = true;
@@ -3634,9 +3633,13 @@ $('ni-create').addEventListener('click', async () => {
 
   btn.disabled = true;
   btn.textContent = 'Подготовка…';
-  setCreateProgress(loaderPreparationRequired
-    ? `Подготавливаем ${prismLoaderDescriptions[loader]?.[0] || loader} ${loaderVersion || ''}…`.trim()
-    : 'Создаём экземпляр Vanilla…');
+  if (loaderPreparationRequired && loaderPrepared) {
+    setCreateProgress('Загрузчик уже подготовлен; повторяем сохранение экземпляра…');
+  } else if (loaderPreparationRequired) {
+    setCreateProgress(`Подготавливаем ${prismLoaderDescriptions[loader]?.[0] || loader} ${loaderVersion || ''}…`.trim());
+  } else {
+    setCreateProgress('Создаём экземпляр Vanilla…');
+  }
 
   try {
     assertCreateInstanceOperation(operation);
@@ -3659,7 +3662,7 @@ $('ni-create').addEventListener('click', async () => {
       assertCreateInstanceOperation(operation);
     }
 
-    setCreateProgress('Сохраняем экземпляр и выбранную версию загрузчика…');
+    if (!canReusePreparedLoader) setCreateProgress('Сохраняем экземпляр и выбранную версию загрузчика…');
     assertCreateInstanceOperation(operation);
     created = await invoke('create_instance', {
       name,

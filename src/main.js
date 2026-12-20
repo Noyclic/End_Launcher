@@ -1238,7 +1238,8 @@ function selectModrinthSelectionRange(fromId, toId, checked) {
 
 function selectAllVisibleModrinth() {
   if (currentUi !== 'modrinth') return;
-  const visible = [...document.querySelectorAll('#library .inst-card:not(.add):not([hidden])')].map((card) => card.dataset.instanceId).filter(Boolean);
+  const visible = visibleModrinthSelectionIds();
+  if (!visible.length) return;
   const allSelected = visible.length > 0 && visible.every((id) => modrinthSelectedIds.has(String(id)));
   const next = new Set(modrinthSelectedIds);
   visible.forEach((id) => allSelected ? next.delete(String(id)) : next.add(String(id)));
@@ -2691,12 +2692,14 @@ function renderLibrary() {
     return 0;
   });
   let ci = 0;
-  const beforeSelectionSize = modrinthSelectedIds.size;
-  modrinthSelectedIds = new Set([...modrinthSelectedIds].filter((id) => instances.some((inst) => String(inst.id) === String(id))));
-  if (modrinthSelectedIds.size !== beforeSelectionSize) persistModrinthSelection();
+  if (instancesLoaded && !instancesLoadRefreshing && instancesLoadError === null) {
+    const knownIds = new Set(instances.map((inst) => String(inst.id)));
+    const beforeSelectionSize = modrinthSelectedIds.size;
+    modrinthSelectedIds = new Set([...modrinthSelectedIds].filter((id) => knownIds.has(id)));
+    if (modrinthSelectedIds.size !== beforeSelectionSize) persistModrinthSelection();
+  }
   const shownCount = visibleInstances.length;
   syncModrinthFilterChrome(shownCount);
-  syncModrinthSelectionChrome();
   renderModrinthInspector();
   renderModrinthLibraryState(shownCount);
   let lastGroup = null;
@@ -2749,12 +2752,20 @@ function renderLibrary() {
       selection.className = 'modrinth-card-select';
       selection.checked = modrinthSelectedIds.has(String(inst.id));
       selection.setAttribute('aria-label', `Выбрать сборку ${inst.name}`);
-      selection.addEventListener('click', (event) => event.stopPropagation());
-      selection.addEventListener('change', (event) => {
-        if (event.shiftKey && modrinthSelectionAnchor != null) {
-          selectModrinthSelectionRange(modrinthSelectionAnchor, inst.id, event.target.checked);
+      let shiftAnchor = null;
+      selection.addEventListener('click', (event) => {
+        event.stopPropagation();
+        // Native checkbox change events do not carry keyboard modifier flags.
+        shiftAnchor = event.shiftKey ? modrinthSelectionAnchor : null;
+      });
+      selection.addEventListener('change', () => {
+        const anchor = shiftAnchor;
+        shiftAnchor = null;
+        if (anchor !== null) {
+          selectModrinthSelectionRange(anchor, inst.id, selection.checked);
         } else {
-          toggleModrinthSelection(inst.id, event.target.checked);
+          toggleModrinthSelection(inst.id, selection.checked);
+          card.setAttribute('aria-selected', String(selection.checked));
         }
       });
     }
@@ -2789,7 +2800,22 @@ function renderLibrary() {
       more,
     );
     card.addEventListener('click', (event) => {
-      if (currentUi === 'modrinth' && event.target.closest('.modrinth-card-select')) return;
+      if (currentUi === 'modrinth') {
+        if (event.target.closest('button, input, select, textarea, a')) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+          event.preventDefault();
+          const checked = !modrinthSelectedIds.has(String(inst.id));
+          if (event.shiftKey && modrinthSelectionAnchor != null) {
+            selectModrinthSelectionRange(modrinthSelectionAnchor, inst.id, checked);
+          } else {
+            toggleModrinthSelection(inst.id, checked);
+            if (selection) selection.checked = checked;
+            card.setAttribute('aria-selected', String(checked));
+            card.focus({ preventScroll: true });
+          }
+          return;
+        }
+      }
       setActive(inst.id);
     });
     card.addEventListener('dblclick', async (event) => {
@@ -2832,8 +2858,8 @@ function renderLibrary() {
             toggleModrinthSelection(instanceId, nextChecked);
             if (checkbox) checkbox.checked = nextChecked;
             card.setAttribute('aria-selected', String(nextChecked));
+            card.focus({ preventScroll: true });
           }
-          card.focus({ preventScroll: true });
           return;
         }
         await setActive(inst.id);
@@ -2926,6 +2952,7 @@ function renderLibrary() {
   add.append(mk('div', 'inst-icon', '＋'), mk('div', '', currentUi === 'official' ? 'Новая установка' : 'Новая сборка'));
   add.addEventListener('click', openNewInstance);
   box.appendChild(add);
+  syncModrinthSelectionChrome();
   syncLibraryChrome(shownCount);
   syncLauncherBanner();
   syncPrismSelectedInstance();

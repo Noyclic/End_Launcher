@@ -2472,6 +2472,7 @@ function clearModrinthLibraryFilters() {
 }
 
 let modrinthInspectorOperation = null;
+let modrinthInspectorNotice = null;
 
 function setModrinthInspectorBusy(label = '') {
   const panel = $('modrinth-instance-inspector');
@@ -2500,17 +2501,16 @@ function clearModrinthInspectorBusy() {
 
 async function runModrinthInspectorAction(label, task) {
   if (modrinthInspectorOperation) return false;
+  const instanceId = currentInstance()?.id;
+  modrinthInspectorNotice = null;
   setModrinthInspectorBusy(label);
   try {
     await task();
     return true;
   } catch (error) {
-    const status = $('modrinth-inspector-status');
-    const help = $('modrinth-inspector-help');
     const message = String(error?.message || error || 'Не удалось выполнить действие.');
-    if (status) status.textContent = 'Ошибка действия';
-    if (help) help.textContent = message;
-    showToast(message);
+    modrinthInspectorNotice = { instanceId, status: 'Ошибка действия', message };
+    showToast(message, false);
     return false;
   } finally {
     clearModrinthInspectorBusy();
@@ -2551,14 +2551,16 @@ function renderModrinthInspector() {
   title.title = inst.name || 'Minecraft';
   icon.textContent = (inst.name || '?').slice(0, 1).toUpperCase();
   icon.dataset.loader = String(inst.loader || 'vanilla').toLowerCase();
-  if (!isBusy) status.textContent = inst.id === activeId ? 'Активна' : 'Доступна';
+  if (modrinthInspectorNotice && modrinthInspectorNotice.instanceId !== inst.id) modrinthInspectorNotice = null;
+  const notice = modrinthInspectorNotice;
+  if (!isBusy) status.textContent = notice?.status || (inst.id === activeId ? 'Активна' : 'Доступна');
   meta.replaceChildren(
     mk('span', 'modrinth-inspector-chip', inst.version || 'Версия не указана'),
     mk('span', 'modrinth-inspector-chip', LOADER_NAME[inst.loader] || inst.loader || 'Vanilla'),
     mk('span', 'modrinth-inspector-chip', group || 'Без группы'),
     mk('span', 'modrinth-inspector-chip', favoriteInstanceIds.has(String(inst.id)) ? '★ Избранная' : '☆ Не в избранном')
   );
-  if (!isBusy) help.textContent = 'Быстрые действия применяются к выбранной сборке; полный набор команд доступен в меню «⋯».';
+  if (!isBusy) help.textContent = notice?.message || 'Быстрые действия применяются к выбранной сборке; полный набор команд доступен в меню «⋯».';
   play.onclick = () => runModrinthInspectorAction('Запускаем сборку…', async () => {
     if (editionSel.value === 'bedrock') {
       throw new Error('Выбранная сборка доступна только в Java Edition.');
@@ -2570,24 +2572,36 @@ function renderModrinthInspector() {
     playBtn.textContent = 'УСТАНОВКА…';
     try {
       await invoke('launch_instance', { id: inst.id });
-      runningInstanceId = String(inst.id);
-      gameRunning = true;
-      startPrismPlaySession(inst);
-      await refreshPlay();
-      playStatus.textContent = 'Игра запущена…';
     } catch (error) {
       // Restore the main play controls even when the inspector launch fails.
       // Do not hide the original backend error behind a refresh failure.
       gameRunning = false;
       runningInstanceId = null;
-      playStatus.textContent = String(error?.message || error || 'Не удалось запустить сборку.');
       try {
         await refreshPlay();
       } catch {
         playBtn.disabled = false;
         playBtn.textContent = 'Запустить';
       }
+      playStatus.textContent = String(error?.message || error || 'Не удалось запустить сборку.');
       throw error;
+    }
+    runningInstanceId = String(inst.id);
+    gameRunning = true;
+    startPrismPlaySession(inst);
+    try {
+      await refreshPlay();
+      if (gameRunning) playStatus.textContent = 'Игра запущена…';
+    } catch (error) {
+      // A failure checking UI state cannot undo an accepted launch.
+      if (gameRunning && runningInstanceId === String(inst.id)) {
+        playBtn.disabled = true;
+        playBtn.textContent = 'ИГРА ЗАПУЩЕНА';
+        playStatus.textContent = 'Игра запущена…';
+        const message = 'Игра запущена, но статус не обновился: ' + String(error?.message || error);
+        modrinthInspectorNotice = { instanceId: inst.id, status: 'Игра запущена', message };
+        showToast(message, false);
+      }
     }
   });
   mods.onclick = () => runModrinthInspectorAction('Открываем моды…', async () => {

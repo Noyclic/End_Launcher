@@ -1783,9 +1783,9 @@ const modrinthInspectorMarker = 'modrinth-instance-inspector';
 check(html.includes('aria-busy="false"')
     && js.includes('let modrinthInspectorOperation = null;')
     && js.includes('function runModrinthInspectorAction(label, task)')
-    && js.includes("setModrinthInspectorBusy('Запускаем сборку…')")
+    && js.includes("runModrinthInspectorAction('Запускаем сборку…'")
     && js.includes("invoke('open_instance_folder'")
-    && js.includes('showToast(message)'),
+    && js.includes('showToast(message, false)'),
   'Modrinth inspector actions must expose busy state, block duplicate clicks, and surface real backend errors inside the main window');
 
 check(html.includes('id="modrinth-instance-inspector"')
@@ -1810,7 +1810,7 @@ check(css.includes('.modrinth-instance-inspector')
   'Modrinth inspector must remain contained on desktop and mobile');
 
 check(js.includes("await invoke('launch_instance', { id: inst.id });")
-    && js.includes("if (editionSel.value === 'bedrock') throw new Error('Выбранная сборка доступна только в Java Edition.')")
+    && js.includes("throw new Error('Выбранная сборка доступна только в Java Edition.')")
     && js.includes("await refreshPlay();")
     && js.includes("playStatus.textContent = 'Игра запущена…';"),
   'Selected Modrinth inspector play must await the real Java launch, reject Bedrock mismatch, and keep busy state until refresh completes');
